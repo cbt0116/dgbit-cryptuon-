@@ -15,7 +15,8 @@ Version: 1.0.0
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from decimal import Decimal, InvalidOperation
+from typing import Any, Dict, List, Optional, Union
 from loguru import logger
 
 from .base import (
@@ -37,6 +38,26 @@ from .base import (
     Ticker,
     Trade,
 )
+
+
+def _to_ms(value: Union[int, float, datetime, None]) -> Optional[int]:
+    """Convert a datetime or a millisecond timestamp to an int in milliseconds."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return int(value.timestamp() * 1000)
+    return int(value)
+
+
+def _decimals(step: Optional[str], default: int = 8) -> int:
+    """Number of decimal places implied by a step string such as "0.01" or "1"."""
+    if not step:
+        return default
+    try:
+        exponent = Decimal(step).normalize().as_tuple().exponent
+    except (InvalidOperation, ValueError):
+        return default
+    return max(0, -int(exponent))
 
 
 class BybitAdapter(DataAdapter, ExecutionAdapter):
@@ -169,10 +190,13 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 "limit": min(limit, 1000),
             }
 
-            if start_time:
-                params["startTime"] = start_time
-            if end_time:
-                params["endTime"] = end_time
+            # V5 /v5/market/kline takes `start` / `end` in milliseconds.
+            start_ms = _to_ms(start_time)
+            end_ms = _to_ms(end_time)
+            if start_ms:
+                params["start"] = start_ms
+            if end_ms:
+                params["end"] = end_ms
 
             response = session.get_kline(**params)
 
@@ -184,7 +208,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                     data=[],
                 )
 
-            raw_data = response["result"]["list"]
+            # V5 returns candles newest first; callers expect oldest first.
+            raw_data = sorted(response["result"]["list"], key=lambda k: int(k[0]))
 
             # Parse klines
             klines = []
@@ -226,7 +251,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         session = self._get_session()
 
         try:
-            response = session.get_symbols(category=self.category)
+            response = session.get_instruments_info(category=self.category)
 
             symbols = []
             for s in response.get("result", {}).get("list", []):
@@ -244,12 +269,15 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 price_filter = s.get("priceFilter", {})
                 lot_size = s.get("lotSizeFilter", {})
 
+                # Spot instruments expose basePrecision; linear/inverse expose qtyStep.
+                qty_step = lot_size.get("qtyStep") or lot_size.get("basePrecision")
+
                 symbols.append(Symbol(
                     symbol=symbol,
-                    base=base,
+                    base=s.get("baseCoin") or base,
                     quote=quote,
-                    precision=int(price_filter.get("tickSize", "1e-8").replace(".", "").find("1")),
-                    quantity_precision=int(lot_size.get("qtyStep", "1").replace(".", "").find("1")),
+                    precision=_decimals(price_filter.get("tickSize")),
+                    quantity_precision=_decimals(qty_step),
                     min_quantity=float(lot_size.get("minOrderQty", "0")),
                     min_value=float(lot_size.get("minOrderAmt", "0")),
                     status="trading" if s.get("status", "") == "Trading" else "suspended",
@@ -287,7 +315,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 tickers.append(Ticker(
                     symbol=t.get("symbol", ""),
                     price=float(t.get("lastPrice", 0)),
-                    price_24h=float(t.get("price24hPcnt", 0)) * 100,
+                    price_24h=float(t.get("prevPrice24h", 0) or 0),
                     volume_24h=float(t.get("volume24h", 0)),
                     change_24h=float(t.get("price24hPcnt", 0)) * 100,
                     high_24h=float(t.get("highPrice24h", 0)),
@@ -308,7 +336,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         return Ticker(
             symbol=ticker.get("symbol", ""),
             price=float(ticker.get("lastPrice", 0)),
-            price_24h=float(ticker.get("price24h", 0)),
+            price_24h=float(ticker.get("prevPrice24h", 0) or 0),
             volume_24h=float(ticker.get("volume24h", 0)),
             change_24h=float(ticker.get("price24hPcnt", 0)) * 100,
             high_24h=float(ticker.get("highPrice24h", 0)),
@@ -368,10 +396,15 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         try:
             response = session.get_wallet_balance(accountType="UNIFIED")
 
+            # The V5 unified wallet has no "available" field. Approximate the
+            # spendable amount as walletBalance minus funds locked in open orders.
+            accounts = response.get("result", {}).get("list") or [{}]
             balance = {}
-            for coin in response.get("result", {}).get("list", [{}])[0].get("coin", []):
+            for coin in accounts[0].get("coin", []):
                 currency = coin.get("coin", "")
-                available = float(coin.get("available", 0))
+                wallet = float(coin.get("walletBalance") or 0)
+                locked = float(coin.get("locked") or 0)
+                available = max(wallet - locked, 0.0)
                 if available > 0:
                     balance[currency] = available
 
@@ -432,8 +465,15 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 params["price"] = str(price)
 
             if order_type in [OrderType.STOP, OrderType.STOP_LIMIT]:
+                # STOP triggers a market order, STOP_LIMIT a limit order.
                 params["triggerPrice"] = str(stop_price)
-                params["orderType"] = "Limit"  # Stop orders are submitted as limit
+                if self.category == "spot":
+                    params["orderFilter"] = "StopOrder"
+
+            if self.category == "spot" and params["orderType"] == "Market":
+                # Spot market orders are sized in quote currency by default;
+                # dgbit quantities are always in the base asset.
+                params["marketUnit"] = "baseCoin"
 
             response = session.place_order(**params)
 
@@ -519,7 +559,9 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         session = self._get_session()
 
         try:
-            response = session.get_order(
+            # /v5/order/realtime returns open and recently closed orders when
+            # queried by orderId (openOnly is ignored in that case).
+            response = session.get_open_orders(
                 category=self.category,
                 symbol=symbol.upper(),
                 orderId=order_id,
@@ -528,7 +570,10 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             if response.get("retCode") != 0:
                 return None
 
-            order_data = response["result"]["list"][0]
+            orders = response.get("result", {}).get("list", [])
+            if not orders:
+                return None
+            order_data = orders[0]
 
             # Map status
             status_map = {
@@ -580,19 +625,21 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         try:
             params = {
                 "category": self.category,
-                "openOnly": 0,  # Open orders only
+                "openOnly": 0,  # 0 = open orders only
             }
             if symbol:
                 params["symbol"] = symbol.upper()
 
-            response = session.get_orders(**params)
+            response = session.get_open_orders(**params)
 
             if response.get("retCode") != 0:
                 return []
 
             status_map = {
                 "Created": OrderStatus.PENDING,
+                "Untriggered": OrderStatus.PENDING,
                 "New": OrderStatus.OPEN,
+                "PartiallyFilled": OrderStatus.OPEN,
             }
 
             side_map = {"Buy": Side.BUY, "Sell": Side.SELL}
