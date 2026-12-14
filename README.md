@@ -258,6 +258,8 @@ In progress or not yet safe for real funds:
 
 Stay on Bybit testnet or demo trading until these are closed. `BYBIT_TESTNET` is not read by the code yet ([#26](https://github.com/cryptuon/dgbit/issues/26)), so do not configure API keys that can trade real funds. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).
 
+**Token:** none. This project has no token, and none is planned.
+
 ## Configuration
 
 Create a `.env` file with your settings:
