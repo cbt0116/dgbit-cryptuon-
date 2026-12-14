@@ -126,7 +126,8 @@ class KlineData(BaseModel):
                 volume=row["volume"],
                 turnover=row.get("turnover", 0.0),
             )
-            for ts, row in zip(timestamps, df.itertuples(index=False))
+            # to_dict rows support ["col"] and .get(); itertuples rows do not.
+            for ts, row in zip(timestamps, df.to_dict("records"), strict=True)
         ]
 
         return KlineData(
@@ -267,5 +268,6 @@ class ServiceResponse(BaseModel):
         return cls(success=True, command=command, request_id=request_id, data=data)
 
     @classmethod
-    def error(cls, command: str, request_id: str, error: str) -> "ServiceResponse":
+    def fail(cls, command: str, request_id: str, error: str) -> "ServiceResponse":
+        # Not named `error`: that would shadow the `error` field above.
         return cls(success=False, command=command, request_id=request_id, error=error)

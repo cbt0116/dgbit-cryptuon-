@@ -325,7 +325,7 @@ class DataService:
 
         handler = command_handlers.get(request.command)
         if not handler:
-            return ServiceResponse.error(
+            return ServiceResponse.fail(
                 command=request.command,
                 request_id=request.request_id,
                 error=f"Unknown command: {request.command}",
@@ -340,14 +340,14 @@ class DataService:
                     data=result.get("data"),
                 )
             else:
-                return ServiceResponse.error(
+                return ServiceResponse.fail(
                     command=request.command,
                     request_id=request.request_id,
                     error=result.get("error", "Unknown error"),
                 )
         except Exception as e:
             logger.exception(f"Error handling {request.command}")
-            return ServiceResponse.error(
+            return ServiceResponse.fail(
                 command=request.command,
                 request_id=request.request_id,
                 error=str(e),
