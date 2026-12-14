@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in dgbit does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go through private vulnerability reporting (Security tab), never a public issue. Questions go to Discussions Q&A.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Paste errors as text.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of commands or code that shows the problem. Never include API keys, private keys or passwords.
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: pip show dgbit, or git rev-parse --short HEAD
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Python version, how you installed it
+  - type: textarea
+    id: tests
+    attributes:
+      label: Test output (optional)
+      description: Output of `cd dgbit-api && pytest tests/` if relevant
+      render: text

@@ -101,11 +101,8 @@ print(f"Max Drawdown: {result.metrics['max_drawdown']:.2%}")
 ### Start the API Server
 
 ```bash
-# Using pip installation
-dgbit-api
-
-# Or with uvicorn directly
-uvicorn dgbit_api.main:app --host 0.0.0.0 --port 8000
+# The dgbit-api console script is broken until #21 is fixed; use uvicorn
+uvicorn dgbit_api.main:app --host 127.0.0.1 --port 8000
 ```
 
 ### Docker Deployment
@@ -259,7 +256,7 @@ In progress or not yet safe for real funds:
 - The REST API has no authentication, and CORS allows any origin
 - Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
 
-Use `BYBIT_TESTNET=true` (or Bybit demo trading) until these are closed. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).
+Stay on Bybit testnet or demo trading until these are closed. `BYBIT_TESTNET` is not read by the code yet ([#26](https://github.com/cryptuon/dgbit/issues/26)), so do not configure API keys that can trade real funds. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).
 
 ## Configuration
 
@@ -269,7 +266,7 @@ Create a `.env` file with your settings:
 # Bybit API (required for live trading)
 BYBIT_API_KEY=your_api_key
 BYBIT_API_SECRET=your_api_secret
-BYBIT_TESTNET=true
+BYBIT_TESTNET=true   # documented but not read yet, see #26
 
 # Application settings
 ENVIRONMENT=development
@@ -319,6 +316,15 @@ uvicorn dgbit_api.main:app --reload
 ## Contributing
 
 Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (exact build, lint and test commands). Open work is on the [roadmap board](https://github.com/orgs/cryptuon/projects/1); issues labelled [`good first issue`](https://github.com/cryptuon/dgbit/labels/good%20first%20issue) and [`agent-ready`](https://github.com/cryptuon/dgbit/labels/agent-ready) are scoped for newcomers and coding agents. Questions go to [Discussions](https://github.com/cryptuon/dgbit/discussions).
+
+## Contributors
+
+Thanks to everyone who has contributed. Pick an issue labelled [`good first issue`](https://github.com/cryptuon/dgbit/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+or browse the [roadmap board](https://github.com/orgs/cryptuon/projects/1) to join them.
+
+[![Contributors](https://contrib.rocks/image?repo=cryptuon/dgbit)](https://github.com/cryptuon/dgbit/graphs/contributors)
+
+See the [org-wide contributors wall](https://github.com/cryptuon/.github/blob/main/CONTRIBUTORS.md).
 
 ## License
 
