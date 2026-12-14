@@ -2,7 +2,14 @@
 
 ## Reporting a vulnerability
 
-If you believe you've found a security vulnerability, please report it privately to **me@dipankar.name** rather than opening a public issue. Expect an initial acknowledgement within 48 hours.
+Please do **not** open a public issue, discussion or pull request for security problems.
+
+1. **Preferred:** use GitHub private vulnerability reporting. Go to the repository's **Security** tab and click **Report a vulnerability** (https://github.com/cryptuon/dgbit/security/advisories/new).
+2. **Fallback:** email **contact@cryptuon.com** with "dgbit security" in the subject.
+
+Expect an initial acknowledgement within a few working days.
+
+dgbit handles exchange API keys and can place orders, so we are especially interested in: API-key leakage (logs, images, error messages), unauthenticated access to order or position endpoints, and anything that could cause unintended orders.
 
 When reporting, please include:
 

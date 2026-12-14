@@ -2,6 +2,25 @@
 
 Thanks for your interest in contributing. This project is part of an active development portfolio; APIs and behavior may change between releases. Issues and PRs are welcome.
 
+## Pick an issue
+
+- All open work is on the public roadmap board: https://github.com/orgs/cryptuon/projects/1
+- Labels: [`good first issue`](https://github.com/cryptuon/dgbit/labels/good%20first%20issue) marks small, self-contained items; [`help wanted`](https://github.com/cryptuon/dgbit/labels/help%20wanted) marks work the maintainers would welcome; [`agent-ready`](https://github.com/cryptuon/dgbit/labels/agent-ready) marks issues that name the files involved and have "Done when" criteria, suitable for a coding agent.
+- Comment on an issue to claim it before you start, keep each PR to one issue, and link it with `Fixes #N`.
+- [`AGENTS.md`](AGENTS.md) lists the exact install, lint and test commands (the same ones CI runs) and the project layout.
+- Organisation-wide guidelines: https://github.com/cryptuon/.github/blob/main/CONTRIBUTING.md
+- Questions are welcome in [Discussions](https://github.com/cryptuon/dgbit/discussions/categories/q-a).
+
+## Local setup
+
+```sh
+pip install -e ".[dev]"
+ruff check .
+cd dgbit-api && pytest tests/
+```
+
+Tests must run offline. Never use real API keys or place real orders in tests; mock pybit as in `dgbit-api/tests/test_bybit_v5.py`.
+
 ## Reporting issues
 
 When opening an issue, please include:
@@ -50,6 +69,8 @@ Smaller, well-described PRs are merged faster than large multi-purpose ones.
 
 ## Code of conduct
 
+This project follows the [Cryptuon code of conduct](https://github.com/cryptuon/.github/blob/main/CODE_OF_CONDUCT.md). In short:
+
 - Be respectful and constructive.
 - Focus on technical merit.
 - Help others learn and improve.
@@ -57,11 +78,11 @@ Smaller, well-described PRs are merged faster than large multi-purpose ones.
 
 ## Questions
 
-Open an issue tagged `question` if you're unsure about:
+Ask in [Discussions](https://github.com/cryptuon/dgbit/discussions) if you're unsure about:
 
 - Whether a contribution is in scope
 - How to set up the development environment
 - Architecture or design decisions
 - Whether a feature is planned
 
-Reaching the maintainer privately: **me@dipankar.name**.
+Reaching the maintainers privately: **contact@cryptuon.com**. For security issues, see [SECURITY.md](SECURITY.md).
