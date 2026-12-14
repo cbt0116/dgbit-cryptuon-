@@ -9,12 +9,10 @@ Provides async event distribution for:
 """
 
 import asyncio
-import json
-import logging
 import sys
-from datetime import datetime
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 # Add parent to path
 SRC_DIR = Path(__file__).parent.parent.parent
@@ -46,7 +44,7 @@ class EventBus:
         self.address = address or self.DEFAULT_ADDRESS
         self._pub_socket = None
         self._running = False
-        self._subscriptions: Dict[str, List[Callable]] = {}
+        self._subscriptions: dict[str, list[Callable]] = {}
 
     def _ensure_pub_socket(self):
         """Ensure publisher socket is connected."""
@@ -64,7 +62,7 @@ class EventBus:
         except Exception as e:
             logger.error(f"Failed to publish event: {e}")
 
-    def publish_sync(self, event_type: str, data: Dict[str, Any], source: str = "system") -> None:
+    def publish_sync(self, event_type: str, data: dict[str, Any], source: str = "system") -> None:
         """Convenience method to publish synchronously."""
         event = Event(
             event_type=event_type,
@@ -190,7 +188,7 @@ class EventBusService(ServiceBase):
 
     async def start(self):
         """Start the event bus service."""
-        from dgbit_services import ServiceRegistry, Event, EventType
+        from dgbit_services import Event, ServiceRegistry
 
         self._running = True
 
@@ -227,7 +225,7 @@ class EventBusService(ServiceBase):
 
     async def stop(self):
         """Stop the event bus service."""
-        from dgbit_services import ServiceRegistry, Event, EventType
+        from dgbit_services import Event, ServiceRegistry
 
         self._running = False
 
@@ -249,7 +247,7 @@ class EventBusService(ServiceBase):
         self._event_bus.close()
         logger.info("Event bus service stopped")
 
-    async def handle_command(self, message) -> Dict[str, Any]:
+    async def handle_command(self, message) -> dict[str, Any]:
         """Handle admin commands."""
         if message.command == "ping":
             return {"status": "ok", "events": len(self._event_bus._subscriptions)}

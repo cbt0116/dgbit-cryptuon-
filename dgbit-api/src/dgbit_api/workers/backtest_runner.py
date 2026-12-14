@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import sys
 from pathlib import Path
@@ -18,11 +17,9 @@ sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import setup_logging
-from dgbit_api.db.connection import init_db, close_db
+from dgbit_api.db.connection import close_db, init_db
 from dgbit_api.infra.messaging import NNGWorker
 from dgbit_api.services.job_service import JobService
-from dgbit_api.db.models import JobType
-
 
 # Configure logging
 setup_logging(log_level=settings.log_level)

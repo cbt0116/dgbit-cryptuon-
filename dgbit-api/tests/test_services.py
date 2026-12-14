@@ -4,28 +4,38 @@ Integration tests for the dgbit Services framework.
 These tests verify the service bus components work correctly together.
 """
 
-import asyncio
-import pytest
 import sys
 from pathlib import Path
-from unittest.mock import Mock, AsyncMock, patch
+from unittest.mock import Mock
+
+import pytest
 
 # Add src to path
 SRC_DIR = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_services import (
-    Message, Event, JobMessage,
-    ServiceType, JobStatus, EventType,
-    ServiceBase, ServiceClient,
-    EventPublisher, EventSubscriber,
-    JobPublisher, JobWorker,
+    DataAPIHelper,
+    Event,
+    EventPublisher,
+    EventType,
+    Job,
+    JobMessage,
+    JobPublisher,
+    JobStatus,
+    JobStore,
+    Message,
+    Order,
+    OrderSide,
+    OrderStatus,
+    OrderType,
+    Position,
+    PositionSide,
     ServiceRegistry,
-    JobQueue, JobStore, Job,
-    OrderSide, OrderType, OrderStatus, PositionSide,
-    Order, Position, Trade,
-    StrategyConfig, Signal,
-    DataServiceClient, DataAPIHelper,
+    ServiceType,
+    Signal,
+    StrategyConfig,
+    Trade,
 )
 
 

@@ -1,11 +1,8 @@
-import os
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
-from tortoise import Tortoise, connections
 from loguru import logger
-
-from dgbit_api.core.config import settings
+from tortoise import Tortoise, connections
 
 DATABASE_URL = "sqlite://db/dgbit.db"
 

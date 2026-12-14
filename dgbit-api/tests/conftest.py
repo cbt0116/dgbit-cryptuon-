@@ -1,7 +1,8 @@
-import pytest
 import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
+
+import pytest
 
 # Add paths for imports
 SHARED_DIR = Path(__file__).parent.parent / "shared" / "python"
@@ -18,8 +19,8 @@ def anyio_backend():
 @pytest.fixture
 def sample_market_data():
     """Generate sample market data for testing."""
-    import pandas as pd
     import numpy as np
+    import pandas as pd
 
     np.random.seed(42)
     n = 500
@@ -48,8 +49,9 @@ def sample_market_data():
 @pytest.fixture
 def sample_position():
     """Create a sample position for testing."""
+    from datetime import datetime
+
     from dgbit_core.trading.position import Position, PositionSide
-    from datetime import datetime, timedelta
 
     return Position(
         symbol="BTCUSDT",
@@ -65,8 +67,9 @@ def sample_position():
 @pytest.fixture
 def sample_position_with_duration():
     """Create a sample position with known duration for testing."""
-    from dgbit_core.trading.position import Position, PositionSide
     from datetime import datetime, timedelta
+
+    from dgbit_core.trading.position import Position, PositionSide
 
     entry_time = datetime.utcnow()
     exit_time = entry_time + timedelta(minutes=60)

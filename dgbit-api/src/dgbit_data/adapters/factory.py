@@ -8,17 +8,16 @@ Author: dgbit
 Version: 1.0.0
 """
 
-from typing import Dict, List, Optional, Type, Union
 from loguru import logger
 
 from .base import (
     DataAdapter,
-    ExecutionAdapter,
-    ExchangeConfig,
     Exchange,
+    ExchangeConfig,
+    ExecutionAdapter,
 )
-from .bybit import BybitAdapter
 from .binance import BinanceAdapter
+from .bybit import BybitAdapter
 from .coinbase import CoinbaseAdapter
 from .okx import OKXAdapter
 
@@ -56,10 +55,10 @@ class AdapterFactory:
     """
 
     # Registry of data adapters (by exchange)
-    _data_adapters: Dict[Exchange, Type[DataAdapter]] = {}
+    _data_adapters: dict[Exchange, type[DataAdapter]] = {}
 
     # Registry of execution adapters (by exchange)
-    _execution_adapters: Dict[Exchange, Type[ExecutionAdapter]] = {}
+    _execution_adapters: dict[Exchange, type[ExecutionAdapter]] = {}
 
     @classmethod
     def _init_factory(cls):
@@ -80,7 +79,7 @@ class AdapterFactory:
     def register_data_adapter(
         cls,
         exchange: Exchange,
-        adapter_class: Type[DataAdapter],
+        adapter_class: type[DataAdapter],
     ):
         """
         Register a data adapter for an exchange.
@@ -96,7 +95,7 @@ class AdapterFactory:
     def register_execution_adapter(
         cls,
         exchange: Exchange,
-        adapter_class: Type[ExecutionAdapter],
+        adapter_class: type[ExecutionAdapter],
     ):
         """
         Register an execution adapter for an exchange.
@@ -111,7 +110,7 @@ class AdapterFactory:
     @classmethod
     def create_data_adapter(
         cls,
-        exchange: Union[Exchange, str],
+        exchange: Exchange | str,
         config: ExchangeConfig = None,
         **kwargs,
     ) -> DataAdapter:
@@ -136,7 +135,7 @@ class AdapterFactory:
             try:
                 exchange = Exchange(exchange.lower())
             except ValueError:
-                raise ValueError(f"Unknown exchange: {exchange}")
+                raise ValueError(f"Unknown exchange: {exchange}") from None
 
         adapter_class = cls._data_adapters.get(exchange)
         if adapter_class is None:
@@ -159,7 +158,7 @@ class AdapterFactory:
     @classmethod
     def create_execution_adapter(
         cls,
-        exchange: Union[Exchange, str],
+        exchange: Exchange | str,
         config: ExchangeConfig = None,
         **kwargs,
     ) -> ExecutionAdapter:
@@ -184,7 +183,7 @@ class AdapterFactory:
             try:
                 exchange = Exchange(exchange.lower())
             except ValueError:
-                raise ValueError(f"Unknown exchange: {exchange}")
+                raise ValueError(f"Unknown exchange: {exchange}") from None
 
         adapter_class = cls._execution_adapters.get(exchange)
         if adapter_class is None:
@@ -207,11 +206,11 @@ class AdapterFactory:
     @classmethod
     def create(
         cls,
-        exchange: Union[Exchange, str],
+        exchange: Exchange | str,
         config: ExchangeConfig = None,
         mode: str = "both",  # "data", "execution", or "both"
         **kwargs,
-    ) -> Union[DataAdapter, ExecutionAdapter, tuple]:
+    ) -> DataAdapter | ExecutionAdapter | tuple:
         """
         Create adapters for an exchange.
 
@@ -239,7 +238,7 @@ class AdapterFactory:
             raise ValueError(f"Unknown mode: {mode}")
 
     @classmethod
-    def supported_exchanges(cls, mode: str = "data") -> List[Exchange]:
+    def supported_exchanges(cls, mode: str = "data") -> list[Exchange]:
         """
         List supported exchanges.
 
@@ -261,7 +260,7 @@ class AdapterFactory:
             raise ValueError(f"Unknown mode: {mode}")
 
     @classmethod
-    def exchange_info(cls, exchange: Union[Exchange, str]) -> dict:
+    def exchange_info(cls, exchange: Exchange | str) -> dict:
         """
         Get information about an exchange.
 
@@ -295,7 +294,7 @@ class AdapterFactory:
         }
 
     @classmethod
-    def health_check_all(cls, config: ExchangeConfig = None) -> Dict[str, bool]:
+    def health_check_all(cls, config: ExchangeConfig = None) -> dict[str, bool]:
         """
         Check health of all exchanges.
 
@@ -326,7 +325,7 @@ def create_adapter(
     api_secret: str = "",
     testnet: bool = True,
     mode: str = "data",
-) -> Union[DataAdapter, ExecutionAdapter, tuple]:
+) -> DataAdapter | ExecutionAdapter | tuple:
     """
     Quick function to create an adapter.
 

@@ -1,6 +1,8 @@
-import pytest
 from datetime import datetime
-from dgbit_core.trading.position import Position, PositionSide, Order, OrderType, OrderStatus
+
+import pytest
+
+from dgbit_core.trading.position import Order, OrderStatus, OrderType, Position, PositionSide
 
 
 class TestPosition:

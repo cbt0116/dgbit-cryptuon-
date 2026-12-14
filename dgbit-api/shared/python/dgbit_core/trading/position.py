@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 from enum import Enum
 
 
@@ -27,10 +26,10 @@ class Order:
     side: PositionSide
     order_type: OrderType
     quantity: float
-    price: Optional[float] = None
+    price: float | None = None
     status: OrderStatus = OrderStatus.PENDING
-    filled_at: Optional[datetime] = None
-    filled_price: Optional[float] = None
+    filled_at: datetime | None = None
+    filled_price: float | None = None
     filled_quantity: float = 0.0
     created_at: datetime = None
 
@@ -49,8 +48,8 @@ class Position:
     quantity: float
     take_profit_price: float
     stop_loss_price: float
-    exit_price: Optional[float] = None
-    exit_time: Optional[datetime] = None
+    exit_price: float | None = None
+    exit_time: datetime | None = None
 
     def __post_init__(self):
         self._is_open = True

@@ -10,12 +10,11 @@ Provides:
 
 import asyncio
 import json
-import logging
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type
+from typing import Any
 
 # Add parent to path
 SRC_DIR = Path(__file__).parent.parent.parent
@@ -24,17 +23,14 @@ sys.path.insert(0, str(SRC_DIR))
 import pynng
 from loguru import logger
 
-from dgbit_services import (
-    Message, ServiceBase, ServiceType, ServiceRegistry,
-    Event, EventType
-)
+from dgbit_services import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
 
 
 @dataclass
 class StrategyConfig:
     """Configuration for a strategy instance."""
     strategy_name: str
-    parameters: Dict[str, Any] = field(default_factory=dict)
+    parameters: dict[str, Any] = field(default_factory=dict)
     capital: float = 10000.0
     risk_per_trade: float = 0.02
     max_positions: int = 5
@@ -47,11 +43,11 @@ class Signal:
     symbol: str
     direction: str  # "long" or "short"
     confidence: float  # 0.0 to 1.0
-    entry_price: Optional[float] = None
-    take_profit: Optional[float] = None
-    stop_loss: Optional[float] = None
+    entry_price: float | None = None
+    take_profit: float | None = None
+    stop_loss: float | None = None
     timestamp: datetime = field(default_factory=datetime.utcnow)
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -88,11 +84,11 @@ class StrategyInterface:
         """Train the strategy if needed."""
         pass
 
-    def get_parameters(self) -> Dict[str, Any]:
+    def get_parameters(self) -> dict[str, Any]:
         """Return strategy parameters."""
         return {}
 
-    def validate_parameters(self, params: Dict[str, Any]) -> bool:
+    def validate_parameters(self, params: dict[str, Any]) -> bool:
         """Validate strategy parameters."""
         return True
 
@@ -103,15 +99,15 @@ class StrategyRegistry:
     """
 
     def __init__(self):
-        self._strategies: Dict[str, Type[StrategyInterface]] = {}
-        self._instances: Dict[str, StrategyInterface] = {}
+        self._strategies: dict[str, type[StrategyInterface]] = {}
+        self._instances: dict[str, StrategyInterface] = {}
 
-    def register(self, strategy_class: Type[StrategyInterface]):
+    def register(self, strategy_class: type[StrategyInterface]):
         """Register a strategy class."""
         self._strategies[strategy_class.name] = strategy_class
         logger.info(f"Registered strategy: {strategy_class.name}")
 
-    def get(self, name: str) -> Optional[Type[StrategyInterface]]:
+    def get(self, name: str) -> type[StrategyInterface] | None:
         """Get a strategy class by name."""
         return self._strategies.get(name)
 
@@ -125,7 +121,7 @@ class StrategyRegistry:
         self._instances[f"{name}_{id(instance)}"] = instance
         return instance
 
-    def list_strategies(self) -> List[Dict[str, Any]]:
+    def list_strategies(self) -> list[dict[str, Any]]:
         """List all registered strategies."""
         return [
             {
@@ -136,7 +132,7 @@ class StrategyRegistry:
             for name, cls in self._strategies.items()
         ]
 
-    def list_instances(self) -> List[str]:
+    def list_instances(self) -> list[str]:
         """List active strategy instances."""
         return list(self._instances.keys())
 
@@ -170,14 +166,14 @@ class StrategyService(ServiceBase):
         self._socket = None
         self._running = False
         self._strategy_registry = strategy_registry
-        self._metrics: Dict[str, StrategyMetrics] = {}
+        self._metrics: dict[str, StrategyMetrics] = {}
 
         # Register built-in strategies
         self._register_builtin_strategies()
 
     def _register_builtin_strategies(self):
         """Register built-in strategies."""
-        from dgbit_core.trading.strategy import WaveletReversalStrategy, BaseStrategy
+        from dgbit_core.trading.strategy import BaseStrategy
 
         # Register wavelet strategy
         class WaveletWrapper(BaseStrategy, StrategyInterface):
@@ -246,7 +242,7 @@ class StrategyService(ServiceBase):
 
         logger.info("Strategy service stopped")
 
-    async def handle_command(self, message: Message) -> Dict[str, Any]:
+    async def handle_command(self, message: Message) -> dict[str, Any]:
         """Handle strategy commands."""
         command = message.command
         payload = message.payload
@@ -358,7 +354,7 @@ class StrategyClient:
             self._socket = pynng.Req0(dial=self.address, block=False)
         return self._socket
 
-    def _send(self, command: str, payload: Dict = None) -> Dict:
+    def _send(self, command: str, payload: dict = None) -> dict:
         """Send a command and get response."""
         socket = self._get_socket()
 
@@ -379,25 +375,25 @@ class StrategyClient:
         finally:
             loop.close()
 
-    def list_strategies(self) -> List[Dict]:
+    def list_strategies(self) -> list[dict]:
         """List available strategies."""
         return self._send("list_strategies")
 
-    def create_strategy(self, name: str, parameters: Dict = None) -> Dict:
+    def create_strategy(self, name: str, parameters: dict = None) -> dict:
         """Create a strategy instance."""
         return self._send("create_strategy", {
             "strategy_name": name,
             "parameters": parameters,
         })
 
-    def generate_signal(self, strategy_name: str, symbol: str) -> Dict:
+    def generate_signal(self, strategy_name: str, symbol: str) -> dict:
         """Generate a trading signal."""
         return self._send("generate_signal", {
             "strategy_name": strategy_name,
             "symbol": symbol,
         })
 
-    def get_metrics(self, strategy_name: str = None) -> Dict:
+    def get_metrics(self, strategy_name: str = None) -> dict:
         """Get strategy metrics."""
         return self._send("get_metrics", {"strategy_name": strategy_name})
 

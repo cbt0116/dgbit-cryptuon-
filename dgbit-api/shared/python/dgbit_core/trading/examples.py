@@ -43,15 +43,16 @@ strategy_registry.register(MyCustomStrategy)
 3. BollingerBandStrategy - Bollinger Bands breakout
 """
 
-from typing import Tuple
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from dgbit_core.trading.strategy import (
-    BaseStrategy, StrategyMetadata, TradeDirection, SignalType,
-    strategy_registry
+    BaseStrategy,
+    SignalType,
+    StrategyMetadata,
+    TradeDirection,
+    strategy_registry,
 )
-
 
 # =============================================================================
 # Example 1: Moving Average Crossover Strategy

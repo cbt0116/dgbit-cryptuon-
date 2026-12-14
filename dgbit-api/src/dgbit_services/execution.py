@@ -10,13 +10,12 @@ Provides:
 
 import asyncio
 import json
-import logging
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 # Add parent to path
 SRC_DIR = Path(__file__).parent.parent.parent
@@ -25,10 +24,7 @@ sys.path.insert(0, str(SRC_DIR))
 import pynng
 from loguru import logger
 
-from dgbit_services import (
-    Message, ServiceBase, ServiceType, ServiceRegistry,
-    Event, EventType
-)
+from dgbit_services import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
 
 
 class OrderSide(str, Enum):
@@ -69,18 +65,18 @@ class Order:
     side: OrderSide
     order_type: OrderType
     quantity: float
-    price: Optional[float] = None
-    stop_price: Optional[float] = None
+    price: float | None = None
+    stop_price: float | None = None
     status: OrderStatus = OrderStatus.PENDING
     filled_qty: float = 0.0
-    avg_price: Optional[float] = None
+    avg_price: float | None = None
     created_at: datetime = field(default_factory=datetime.utcnow)
     updated_at: datetime = field(default_factory=datetime.utcnow)
-    executed_at: Optional[datetime] = None
-    error: Optional[str] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    executed_at: datetime | None = None
+    error: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "order_id": self.order_id,
             "symbol": self.symbol,
@@ -104,14 +100,14 @@ class Position:
     side: PositionSide
     quantity: float
     entry_price: float
-    mark_price: Optional[float] = None
+    mark_price: float | None = None
     unrealized_pnl: float = 0.0
     realized_pnl: float = 0.0
     leverage: float = 1.0
     created_at: datetime = field(default_factory=datetime.utcnow)
     updated_at: datetime = field(default_factory=datetime.utcnow)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "symbol": self.symbol,
             "side": self.side.value,
@@ -136,9 +132,9 @@ class Trade:
     fee: float = 0.0
     fee_currency: str = "USDT"
     timestamp: datetime = field(default_factory=datetime.utcnow)
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "trade_id": self.trade_id,
             "order_id": self.order_id,
@@ -156,8 +152,8 @@ class Trade:
 class ExecutionConfig:
     """Configuration for execution service."""
     exchange: str = "bybit"
-    api_key: Optional[str] = None
-    api_secret: Optional[str] = None
+    api_key: str | None = None
+    api_secret: str | None = None
     testnet: bool = True
     default_quantity: float = 0.001
     max_leverage: float = 10.0
@@ -177,13 +173,13 @@ class ExchangeAdapter:
     async def cancel_order(self, order_id: str, symbol: str) -> bool:
         raise NotImplementedError
 
-    async def get_order(self, order_id: str, symbol: str) -> Optional[Order]:
+    async def get_order(self, order_id: str, symbol: str) -> Order | None:
         raise NotImplementedError
 
-    async def get_positions(self, symbol: str = None) -> List[Position]:
+    async def get_positions(self, symbol: str = None) -> list[Position]:
         raise NotImplementedError
 
-    async def get_balance(self) -> Dict[str, float]:
+    async def get_balance(self) -> dict[str, float]:
         raise NotImplementedError
 
 
@@ -264,7 +260,7 @@ class BybitAdapter(ExchangeAdapter):
             logger.error(f"Failed to cancel order {order_id}: {e}")
             return False
 
-    async def get_order(self, order_id: str, symbol: str) -> Optional[Order]:
+    async def get_order(self, order_id: str, symbol: str) -> Order | None:
         """Get order status."""
         client = await self._get_client()
 
@@ -305,7 +301,7 @@ class BybitAdapter(ExchangeAdapter):
         }
         return status_map.get(status, OrderStatus.PENDING)
 
-    async def get_positions(self, symbol: str = None) -> List[Position]:
+    async def get_positions(self, symbol: str = None) -> list[Position]:
         """Get positions."""
         client = await self._get_client()
 
@@ -332,7 +328,7 @@ class BybitAdapter(ExchangeAdapter):
 
         return positions
 
-    async def get_balance(self) -> Dict[str, float]:
+    async def get_balance(self) -> dict[str, float]:
         """Get account balance."""
         client = await self._get_client()
 
@@ -352,10 +348,10 @@ class SimulatedAdapter(ExchangeAdapter):
 
     def __init__(self, config: ExecutionConfig):
         self.config = config
-        self._orders: Dict[str, Order] = {}
-        self._positions: Dict[str, Position] = {}
-        self._trades: List[Trade] = []
-        self._balance: Dict[str, float] = {"USDT": 100000.0}
+        self._orders: dict[str, Order] = {}
+        self._positions: dict[str, Position] = {}
+        self._trades: list[Trade] = []
+        self._balance: dict[str, float] = {"USDT": 100000.0}
         self._order_counter = 0
 
     @property
@@ -379,18 +375,18 @@ class SimulatedAdapter(ExchangeAdapter):
             return True
         return False
 
-    async def get_order(self, order_id: str, symbol: str) -> Optional[Order]:
+    async def get_order(self, order_id: str, symbol: str) -> Order | None:
         """Get simulated order."""
         return self._orders.get(order_id)
 
-    async def get_positions(self, symbol: str = None) -> List[Position]:
+    async def get_positions(self, symbol: str = None) -> list[Position]:
         """Get simulated positions."""
         positions = list(self._positions.values())
         if symbol:
             positions = [p for p in positions if p.symbol == symbol]
         return positions
 
-    async def get_balance(self) -> Dict[str, float]:
+    async def get_balance(self) -> dict[str, float]:
         """Get simulated balance."""
         return self._balance.copy()
 
@@ -486,9 +482,9 @@ class ExecutionService(ServiceBase):
         self._running = False
         self._config = ExecutionConfig(exchange=exchange, **kwargs)
         self._adapter = self._create_adapter()
-        self._orders: Dict[str, Order] = {}
-        self._trades: List[Trade] = []
-        self._subscribers: List[str] = []
+        self._orders: dict[str, Order] = {}
+        self._trades: list[Trade] = []
+        self._subscribers: list[str] = []
 
     def _create_adapter(self) -> ExchangeAdapter:
         """Create exchange adapter."""
@@ -550,7 +546,7 @@ class ExecutionService(ServiceBase):
 
         logger.info("Execution service stopped")
 
-    async def handle_command(self, message: Message) -> Dict[str, Any]:
+    async def handle_command(self, message: Message) -> dict[str, Any]:
         """Handle execution commands."""
         command = message.command
         payload = message.payload
@@ -585,7 +581,7 @@ class ExecutionService(ServiceBase):
         else:
             return {"error": f"Unknown command: {command}"}
 
-    async def _create_order(self, payload: Dict) -> Dict[str, Any]:
+    async def _create_order(self, payload: dict) -> dict[str, Any]:
         """Create a new order."""
         try:
             order = Order(
@@ -624,7 +620,7 @@ class ExecutionService(ServiceBase):
             logger.error(f"Create order error: {e}")
             return {"success": False, "error": str(e)}
 
-    async def _cancel_order(self, payload: Dict) -> Dict[str, Any]:
+    async def _cancel_order(self, payload: dict) -> dict[str, Any]:
         """Cancel an order."""
         try:
             order_id = payload["order_id"]
@@ -641,7 +637,7 @@ class ExecutionService(ServiceBase):
             logger.error(f"Cancel order error: {e}")
             return {"success": False, "error": str(e)}
 
-    def _get_order(self, payload: Dict) -> Dict[str, Any]:
+    def _get_order(self, payload: dict) -> dict[str, Any]:
         """Get order status."""
         try:
             order = self._orders.get(payload["order_id"])
@@ -653,7 +649,7 @@ class ExecutionService(ServiceBase):
             logger.error(f"Get order error: {e}")
             return {"success": False, "error": str(e)}
 
-    def _get_orders(self, payload: Dict) -> Dict[str, Any]:
+    def _get_orders(self, payload: dict) -> dict[str, Any]:
         """Get all orders."""
         try:
             symbol = payload.get("symbol")
@@ -675,7 +671,7 @@ class ExecutionService(ServiceBase):
             logger.error(f"Get orders error: {e}")
             return {"success": False, "error": str(e)}
 
-    async def _get_positions(self, payload: Dict) -> Dict[str, Any]:
+    async def _get_positions(self, payload: dict) -> dict[str, Any]:
         """Get positions."""
         try:
             positions = await self._adapter.get_positions(payload.get("symbol"))
@@ -688,7 +684,7 @@ class ExecutionService(ServiceBase):
             logger.error(f"Get positions error: {e}")
             return {"success": False, "error": str(e)}
 
-    async def _get_balance(self) -> Dict[str, Any]:
+    async def _get_balance(self) -> dict[str, Any]:
         """Get account balance."""
         try:
             balance = await self._adapter.get_balance()
@@ -698,7 +694,7 @@ class ExecutionService(ServiceBase):
             logger.error(f"Get balance error: {e}")
             return {"success": False, "error": str(e)}
 
-    def _get_trades(self, payload: Dict) -> Dict[str, Any]:
+    def _get_trades(self, payload: dict) -> dict[str, Any]:
         """Get trades."""
         try:
             symbol = payload.get("symbol")
@@ -715,7 +711,7 @@ class ExecutionService(ServiceBase):
             logger.error(f"Get trades error: {e}")
             return {"success": False, "error": str(e)}
 
-    async def _close_position(self, payload: Dict) -> Dict[str, Any]:
+    async def _close_position(self, payload: dict) -> dict[str, Any]:
         """Close a position."""
         try:
             symbol = payload["symbol"]
@@ -759,7 +755,7 @@ class ExecutionClient:
             self._socket = pynng.Req0(dial=self.address, block=False)
         return self._socket
 
-    def _send(self, command: str, payload: Dict = None) -> Dict:
+    def _send(self, command: str, payload: dict = None) -> dict:
         """Send a command and get response."""
         socket = self._get_socket()
 
@@ -787,7 +783,7 @@ class ExecutionClient:
         quantity: float,
         order_type: str = "market",
         price: float = None,
-    ) -> Dict:
+    ) -> dict:
         """Create an order."""
         return self._send("create_order", {
             "symbol": symbol,
@@ -797,30 +793,30 @@ class ExecutionClient:
             "price": price,
         })
 
-    def cancel_order(self, order_id: str, symbol: str) -> Dict:
+    def cancel_order(self, order_id: str, symbol: str) -> dict:
         """Cancel an order."""
         return self._send("cancel_order", {
             "order_id": order_id,
             "symbol": symbol,
         })
 
-    def get_order(self, order_id: str) -> Dict:
+    def get_order(self, order_id: str) -> dict:
         """Get order status."""
         return self._send("get_order", {"order_id": order_id})
 
-    def get_orders(self, symbol: str = None, status: str = None) -> Dict:
+    def get_orders(self, symbol: str = None, status: str = None) -> dict:
         """Get all orders."""
         return self._send("get_orders", {"symbol": symbol, "status": status})
 
-    def get_positions(self, symbol: str = None) -> Dict:
+    def get_positions(self, symbol: str = None) -> dict:
         """Get positions."""
         return self._send("get_positions", {"symbol": symbol})
 
-    def get_balance(self) -> Dict:
+    def get_balance(self) -> dict:
         """Get account balance."""
         return self._send("get_balance")
 
-    def close_position(self, symbol: str, side: str = "both") -> Dict:
+    def close_position(self, symbol: str, side: str = "both") -> dict:
         """Close a position."""
         return self._send("close_position", {"symbol": symbol, "side": side})
 

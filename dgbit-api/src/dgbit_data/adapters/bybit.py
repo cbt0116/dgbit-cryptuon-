@@ -16,21 +16,21 @@ Version: 1.0.0
 
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, List, Optional, Union
+
 from loguru import logger
 
 from .base import (
     DataAdapter,
-    ExecutionAdapter,
-    ExchangeConfig,
     Exchange,
+    ExchangeConfig,
+    ExecutionAdapter,
+    Interval,
     Kline,
     KlineData,
-    Interval,
     Order,
     OrderBook,
-    OrderType,
     OrderStatus,
+    OrderType,
     Position,
     PositionSide,
     Side,
@@ -40,7 +40,7 @@ from .base import (
 )
 
 
-def _to_ms(value: Union[int, float, datetime, None]) -> Optional[int]:
+def _to_ms(value: int | float | datetime | None) -> int | None:
     """Convert a datetime or a millisecond timestamp to an int in milliseconds."""
     if value is None:
         return None
@@ -49,7 +49,7 @@ def _to_ms(value: Union[int, float, datetime, None]) -> Optional[int]:
     return int(value)
 
 
-def _decimals(step: Optional[str], default: int = 8) -> int:
+def _decimals(step: str | None, default: int = 8) -> int:
     """Number of decimal places implied by a step string such as "0.01" or "1"."""
     if not step:
         return default
@@ -132,7 +132,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             raise ImportError(
                 "pybit is required for Bybit adapter. "
                 "Install with: pip install pybit"
-            )
+            ) from None
 
         if self._session is not None:
             return self._session
@@ -162,8 +162,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         self,
         symbol: str,
         interval: Interval,
-        start_time: Optional[int] = None,
-        end_time: Optional[int] = None,
+        start_time: int | None = None,
+        end_time: int | None = None,
         limit: int = 100,
     ) -> KlineData:
         """
@@ -241,7 +241,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 data=[],
             )
 
-    def get_symbols(self) -> List[Symbol]:
+    def get_symbols(self) -> list[Symbol]:
         """
         Fetch available trading pairs.
 
@@ -291,7 +291,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to fetch symbols from Bybit: {e}")
             return []
 
-    def get_tickers(self, symbol: Optional[str] = None) -> List[Ticker]:
+    def get_tickers(self, symbol: str | None = None) -> list[Ticker]:
         """
         Fetch market tickers.
 
@@ -331,7 +331,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to fetch tickers from Bybit: {e}")
             return []
 
-    def _parse_ticker(self, ticker: Dict) -> Ticker:
+    def _parse_ticker(self, ticker: dict) -> Ticker:
         """Parse Bybit ticker response."""
         return Ticker(
             symbol=ticker.get("symbol", ""),
@@ -384,7 +384,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to fetch order book from Bybit: {e}")
             return OrderBook(symbol=symbol, bids=[], asks=[])
 
-    def get_balance(self) -> Dict[str, float]:
+    def get_balance(self) -> dict[str, float]:
         """
         Fetch account balance.
 
@@ -422,8 +422,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         side: Side,
         order_type: OrderType,
         quantity: float,
-        price: Optional[float] = None,
-        stop_price: Optional[float] = None,
+        price: float | None = None,
+        stop_price: float | None = None,
         time_in_force: str = "GTC",
     ) -> Order:
         """
@@ -545,7 +545,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         self,
         order_id: str,
         symbol: str,
-    ) -> Optional[Order]:
+    ) -> Order | None:
         """
         Get order status.
 
@@ -609,8 +609,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
 
     def get_open_orders(
         self,
-        symbol: Optional[str] = None,
-    ) -> List[Order]:
+        symbol: str | None = None,
+    ) -> list[Order]:
         """
         Get all open orders.
 
@@ -665,7 +665,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to get open orders from Bybit: {e}")
             return []
 
-    def get_positions(self, symbol: Optional[str] = None) -> List[Position]:
+    def get_positions(self, symbol: str | None = None) -> list[Position]:
         """
         Get current positions.
 
@@ -715,8 +715,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         self,
         symbol: str,
         side: PositionSide,
-        quantity: Optional[float] = None,
-    ) -> List[Trade]:
+        quantity: float | None = None,
+    ) -> list[Trade]:
         """
         Close a position.
 

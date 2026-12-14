@@ -1,13 +1,20 @@
 """Tests for strategy registry and factory patterns."""
 
 import pytest
-from dgbit_core.trading.strategy import (
-    BaseStrategy, StrategyMetadata, SignalType, TradeDirection,
-    strategy_registry, create_strategy, list_available_strategies,
-    WaveletReversalStrategy,
-)
+
 from dgbit_core.trading.examples import (
-    MACrossoverStrategy, RSIStrategy, BollingerBandStrategy,
+    MACrossoverStrategy,
+    RSIStrategy,
+)
+from dgbit_core.trading.strategy import (
+    BaseStrategy,
+    SignalType,
+    StrategyMetadata,
+    TradeDirection,
+    WaveletReversalStrategy,
+    create_strategy,
+    list_available_strategies,
+    strategy_registry,
 )
 
 

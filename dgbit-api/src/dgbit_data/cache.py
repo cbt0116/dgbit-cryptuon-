@@ -4,17 +4,14 @@ Cache manager for storing and retrieving market data.
 Uses Parquet format for efficient columnar storage and fast queries.
 """
 
-import os
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Dict, Any, List
+
 import pandas as pd
 from loguru import logger
 
-from dgbit_data.models import (
-    KlineData, CacheInfo, CacheStatus, Exchange, Interval
-)
+from dgbit_data.models import CacheInfo, CacheStatus, Exchange, Interval, KlineData
 
 
 class CacheManager:
@@ -119,10 +116,10 @@ class CacheManager:
         symbol: str,
         exchange: Exchange,
         interval: Interval,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 10000,
-    ) -> Optional[KlineData]:
+    ) -> KlineData | None:
         """
         Retrieve kline data from cache.
 
@@ -184,7 +181,7 @@ class CacheManager:
         symbol: str,
         exchange: Exchange,
         interval: Interval,
-    ) -> Optional[CacheInfo]:
+    ) -> CacheInfo | None:
         """Get cache info for a symbol."""
         cache_path = self._get_cache_path(symbol, exchange, interval)
         meta_path = self._get_metadata_path(cache_path)
@@ -193,7 +190,7 @@ class CacheManager:
             return None
 
         try:
-            with open(meta_path, "r") as f:
+            with open(meta_path) as f:
                 meta = json.load(f)
 
             return CacheInfo(
@@ -222,7 +219,7 @@ class CacheManager:
 
         for meta_path in self.cache_dir.glob("*.meta.json"):
             try:
-                with open(meta_path, "r") as f:
+                with open(meta_path) as f:
                     meta = json.load(f)
 
                 file_path = meta_path.with_suffix(".parquet")

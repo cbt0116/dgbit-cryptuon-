@@ -8,12 +8,10 @@ Author: dgbit
 Version: 1.0.0
 """
 
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
-from decimal import Decimal
+from typing import Any, Protocol, runtime_checkable
 
 
 class Interval(Enum):
@@ -124,7 +122,7 @@ class Kline:
     volume: float
     turnover: float = 0.0
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "timestamp": self.timestamp.isoformat(),
@@ -152,7 +150,7 @@ class KlineData:
     symbol: str
     exchange: Exchange
     interval: Interval
-    data: List[Kline]
+    data: list[Kline]
     source: str = "live"
 
     @property
@@ -161,20 +159,20 @@ class KlineData:
         return len(self.data)
 
     @property
-    def start_time(self) -> Optional[datetime]:
+    def start_time(self) -> datetime | None:
         """Return start time of data."""
         if not self.data:
             return None
         return self.data[0].timestamp
 
     @property
-    def end_time(self) -> Optional[datetime]:
+    def end_time(self) -> datetime | None:
         """Return end time of data."""
         if not self.data:
             return None
         return self.data[-1].timestamp
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "symbol": self.symbol,
@@ -209,7 +207,7 @@ class Ticker:
     low_24h: float = 0.0
     timestamp: datetime = field(default_factory=datetime.utcnow)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "symbol": self.symbol,
@@ -251,7 +249,7 @@ class Symbol:
     maker_fee: float = 0.001
     taker_fee: float = 0.001
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "symbol": self.symbol,
@@ -279,11 +277,11 @@ class OrderBook:
         timestamp: Update time
     """
     symbol: str
-    bids: List[List[float]]
-    asks: List[List[float]]
+    bids: list[list[float]]
+    asks: list[list[float]]
     timestamp: datetime = field(default_factory=datetime.utcnow)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "symbol": self.symbol,
@@ -316,14 +314,14 @@ class Order:
     side: Side
     order_type: OrderType
     quantity: float
-    price: Optional[float] = None
+    price: float | None = None
     filled_qty: float = 0.0
-    avg_price: Optional[float] = None
+    avg_price: float | None = None
     status: OrderStatus = OrderStatus.PENDING
     created_at: datetime = field(default_factory=datetime.utcnow)
     updated_at: datetime = field(default_factory=datetime.utcnow)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "order_id": self.order_id,
@@ -362,7 +360,7 @@ class Position:
     unrealized_pnl: float = 0.0
     leverage: float = 1.0
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "symbol": self.symbol,
@@ -401,7 +399,7 @@ class Trade:
     fee_currency: str = "USDT"
     timestamp: datetime = field(default_factory=datetime.utcnow)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
             "trade_id": self.trade_id,
@@ -453,8 +451,8 @@ class DataAdapter(Protocol):
         self,
         symbol: str,
         interval: Interval,
-        start_time: Optional[int] = None,
-        end_time: Optional[int] = None,
+        start_time: int | None = None,
+        end_time: int | None = None,
         limit: int = 100,
     ) -> KlineData:
         """
@@ -472,7 +470,7 @@ class DataAdapter(Protocol):
         """
         ...
 
-    def get_symbols(self) -> List[Symbol]:
+    def get_symbols(self) -> list[Symbol]:
         """
         Fetch available trading pairs.
 
@@ -481,7 +479,7 @@ class DataAdapter(Protocol):
         """
         ...
 
-    def get_tickers(self, symbol: Optional[str] = None) -> List[Ticker]:
+    def get_tickers(self, symbol: str | None = None) -> list[Ticker]:
         """
         Fetch market tickers.
 
@@ -510,7 +508,7 @@ class DataAdapter(Protocol):
         """
         ...
 
-    def get_balance(self) -> Dict[str, float]:
+    def get_balance(self) -> dict[str, float]:
         """
         Fetch account balance.
 
@@ -568,8 +566,8 @@ class ExecutionAdapter(Protocol):
         side: Side,
         order_type: OrderType,
         quantity: float,
-        price: Optional[float] = None,
-        stop_price: Optional[float] = None,
+        price: float | None = None,
+        stop_price: float | None = None,
         time_in_force: str = "GTC",
     ) -> Order:
         """
@@ -610,7 +608,7 @@ class ExecutionAdapter(Protocol):
         self,
         order_id: str,
         symbol: str,
-    ) -> Optional[Order]:
+    ) -> Order | None:
         """
         Get order status.
 
@@ -625,8 +623,8 @@ class ExecutionAdapter(Protocol):
 
     def get_open_orders(
         self,
-        symbol: Optional[str] = None,
-    ) -> List[Order]:
+        symbol: str | None = None,
+    ) -> list[Order]:
         """
         Get all open orders.
 
@@ -638,7 +636,7 @@ class ExecutionAdapter(Protocol):
         """
         ...
 
-    def get_positions(self, symbol: Optional[str] = None) -> List[Position]:
+    def get_positions(self, symbol: str | None = None) -> list[Position]:
         """
         Get current positions.
 
@@ -654,8 +652,8 @@ class ExecutionAdapter(Protocol):
         self,
         symbol: str,
         side: PositionSide,
-        quantity: Optional[float] = None,
-    ) -> List[Trade]:
+        quantity: float | None = None,
+    ) -> list[Trade]:
         """
         Close a position.
 

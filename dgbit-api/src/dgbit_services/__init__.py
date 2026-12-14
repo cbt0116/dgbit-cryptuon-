@@ -28,16 +28,17 @@ Architecture:
 └────────────────────────────────────────────────────────────────────────┘
 """
 
-from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from datetime import datetime
-from enum import Enum
-from typing import Any, Dict, List, Optional, Callable, Awaitable, TypeVar, Generic
-from uuid import uuid4
 import asyncio
 import json
 import sys
+from abc import ABC, abstractmethod
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
 from pathlib import Path
+from typing import Any
+from uuid import uuid4
 
 # Add parent to path
 SRC_DIR = Path(__file__).parent.parent
@@ -105,7 +106,7 @@ class EventType(str, Enum):
 class Message:
     """Base message for all service communication."""
     command: str
-    payload: Dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
     request_id: str = field(default_factory=lambda: uuid4().hex)
     timestamp: datetime = field(default_factory=datetime.utcnow)
     source: str = "unknown"
@@ -118,7 +119,7 @@ class Message:
     def from_bytes(cls, data: bytes) -> "Message":
         return cls(**json.loads(data.decode("utf-8")))
 
-    def model_dump(self) -> Dict[str, Any]:
+    def model_dump(self) -> dict[str, Any]:
         return {
             "command": self.command,
             "payload": self.payload,
@@ -133,10 +134,10 @@ class Message:
 class Event:
     """Event for pub/sub communication."""
     event_type: str
-    data: Dict[str, Any] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
     timestamp: datetime = field(default_factory=datetime.utcnow)
     source: str = "unknown"
-    correlation_id: Optional[str] = None
+    correlation_id: str | None = None
 
     def to_bytes(self) -> bytes:
         return json.dumps(self.model_dump()).encode("utf-8")
@@ -145,7 +146,7 @@ class Event:
     def from_bytes(cls, data: bytes) -> "Event":
         return cls(**json.loads(data.decode("utf-8")))
 
-    def model_dump(self) -> Dict[str, Any]:
+    def model_dump(self) -> dict[str, Any]:
         result = {
             "event_type": self.event_type,
             "data": self.data,
@@ -162,7 +163,7 @@ class JobMessage:
     """Job message for worker distribution."""
     job_id: str
     job_type: str
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
     priority: int = 0
     created_at: datetime = field(default_factory=datetime.utcnow)
     retry_count: int = 0
@@ -175,7 +176,7 @@ class JobMessage:
     def from_bytes(cls, data: bytes) -> "JobMessage":
         return cls(**json.loads(data.decode("utf-8")))
 
-    def model_dump(self) -> Dict[str, Any]:
+    def model_dump(self) -> dict[str, Any]:
         return {
             "job_id": self.job_id,
             "job_type": self.job_type,
@@ -198,7 +199,7 @@ class ServiceBase(ABC):
         self,
         name: str,
         service_type: ServiceType,
-        addresses: Dict[str, str],
+        addresses: dict[str, str],
     ):
         self.name = name
         self.service_type = service_type
@@ -221,11 +222,11 @@ class ServiceBase(ABC):
         ...
 
     @abstractmethod
-    async def handle_command(self, message: Message) -> Dict[str, Any]:
+    async def handle_command(self, message: Message) -> dict[str, Any]:
         """Handle a command message."""
         ...
 
-    def health_check(self) -> Dict[str, Any]:
+    def health_check(self) -> dict[str, Any]:
         """Return service health."""
         self._health["last_check"] = datetime.utcnow()
         return self._health
@@ -237,13 +238,13 @@ class ServiceClient:
     def __init__(
         self,
         name: str,
-        addresses: Dict[str, str],
+        addresses: dict[str, str],
         timeout_ms: int = 30000,
     ):
         self.name = name
         self.addresses = addresses
         self.timeout_ms = timeout_ms
-        self._sockets: Dict[str, Any] = {}
+        self._sockets: dict[str, Any] = {}
 
     def _get_socket(self, channel: str):
         """Get or create socket for channel."""
@@ -259,9 +260,9 @@ class ServiceClient:
         self,
         channel: str,
         command: str,
-        payload: Dict[str, Any] = None,
+        payload: dict[str, Any] = None,
         priority: int = 0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Send a command and wait for response."""
         message = Message(
             command=command,
@@ -324,7 +325,7 @@ class EventSubscriber:
     def __init__(self, address: str = "ipc:///tmp/dgbit_evt.ipc"):
         self.address = address
         self._socket = None
-        self._handlers: Dict[str, Callable] = {}
+        self._handlers: dict[str, Callable] = {}
 
     def connect(self):
         """Connect to the event bus."""
@@ -376,7 +377,6 @@ class EventSubscriber:
                     self._handlers[""](event)
 
             except Exception as e:
-                import sys
                 from loguru import logger
                 logger.error(f"Error processing event: {e}")
 
@@ -427,93 +427,6 @@ class JobPublisher:
             self._socket = None
 
 
-class JobWorker:
-    """Worker for job queue (PULL socket)."""
-
-    def __init__(self, name: str, address: str = "ipc:///tmp/dgbit_queue.ipc"):
-        self.name = name
-        self.address = address
-        self._socket = None
-        self._running = False
-        self._handlers: Dict[str, Callable] = {}
-
-    def connect(self):
-        """Connect to the job queue."""
-        import pynng
-        self._socket = pynng.Pull0(listen=self.address)
-
-    def register_handler(self, job_type: str, handler: Callable):
-        """Register a handler for a job type."""
-        self._handlers[job_type] = handler
-
-    async def listen(self):
-        """Listen for jobs (blocking)."""
-        if self._socket is None:
-            self.connect()
-
-        while self._running:
-            try:
-                def _recv():
-                    return self._socket.recv()
-
-                loop = asyncio.get_event_loop()
-                message = await loop.run_in_executor(None, _recv)
-                job = JobMessage.from_bytes(message)
-
-                # Call matching handler
-                handler = self._handlers.get(job.job_type)
-                if handler:
-                    try:
-                        result = await handler(job) if asyncio.iscoroutinefunction(handler) else handler(job)
-                        await self._ack_job(job, result)
-                    except Exception as e:
-                        await self._fail_job(job, str(e))
-                else:
-                    await self._fail_job(job, f"No handler for job type: {job.job_type}")
-
-            except Exception as e:
-                from loguru import logger
-                logger.error(f"Error processing job: {e}")
-
-    async def _ack_job(self, job: JobMessage, result: Any):
-        """Acknowledge job completion."""
-        # In a real implementation, this would send to a result queue
-        from dgbit_services import Event, EventPublisher
-        publisher = EventPublisher()
-        publisher.publish(Event(
-            event_type=EventType.JOB_COMPLETED.value,
-            data={"job_id": job.job_id, "result": result},
-            source=self.name,
-        ))
-
-    async def _fail_job(self, job: JobMessage, error: str):
-        """Acknowledge job failure."""
-        from dgbit_services import Event, EventPublisher
-        publisher = EventPublisher()
-        publisher.publish(Event(
-            event_type=EventType.JOB_FAILED.value,
-            data={"job_id": job.job_id, "error": error},
-            source=self.name,
-        ))
-
-    def start(self):
-        """Start listening in the background."""
-        import asyncio
-        self._running = True
-        asyncio.create_task(self.listen())
-
-    def stop(self):
-        """Stop listening."""
-        self._running = False
-
-    def close(self):
-        """Close the worker."""
-        self.stop()
-        if self._socket:
-            self._socket.close()
-            self._socket = None
-
-
 # =============================================================================
 # Service Registry
 # =============================================================================
@@ -546,11 +459,11 @@ class ServiceRegistry:
         if key in self._services:
             del self._services[key]
 
-    def get(self, name: str, service_type: ServiceType) -> Optional[Dict]:
+    def get(self, name: str, service_type: ServiceType) -> dict | None:
         """Get service info."""
         return self._services.get(f"{service_type.value}:{name}")
 
-    def list_by_type(self, service_type: ServiceType) -> List[Dict]:
+    def list_by_type(self, service_type: ServiceType) -> list[dict]:
         """List all services of a type."""
         prefix = f"{service_type.value}:"
         return [
@@ -558,7 +471,7 @@ class ServiceRegistry:
             if key.startswith(prefix)
         ]
 
-    def list_all(self) -> Dict[str, Dict]:
+    def list_all(self) -> dict[str, dict]:
         """List all registered services."""
         return self._services.copy()
 
@@ -572,29 +485,40 @@ class ServiceRegistry:
 # =============================================================================
 
 # Import Job Queue classes
-from dgbit_services.jobs import Job, JobStore, JobQueue, JobWorker
+# Import Data Service client
+from dgbit_services.data import DataAPIHelper, DataServiceClient
 
 # Import Event Bus classes
 from dgbit_services.events import EventBus, EventBusService
 
-# Import Strategy classes
-from dgbit_services.strategy import (
-    StrategyConfig, Signal, StrategyMetrics,
-    StrategyInterface, StrategyRegistry,
-    StrategyService, StrategyClient
-)
-
 # Import Execution classes
 from dgbit_services.execution import (
-    OrderSide, OrderType, OrderStatus, PositionSide,
-    Order, Position, Trade, ExecutionConfig,
-    ExchangeAdapter, BybitAdapter, SimulatedAdapter,
-    ExecutionService, ExecutionClient
+    BybitAdapter,
+    ExchangeAdapter,
+    ExecutionClient,
+    ExecutionConfig,
+    ExecutionService,
+    Order,
+    OrderSide,
+    OrderStatus,
+    OrderType,
+    Position,
+    PositionSide,
+    SimulatedAdapter,
+    Trade,
 )
+from dgbit_services.jobs import Job, JobQueue, JobStore, JobWorker
 
-# Import Data Service client
-from dgbit_services.data import DataServiceClient, DataAPIHelper
-
+# Import Strategy classes
+from dgbit_services.strategy import (
+    Signal,
+    StrategyClient,
+    StrategyConfig,
+    StrategyInterface,
+    StrategyMetrics,
+    StrategyRegistry,
+    StrategyService,
+)
 
 # =============================================================================
 # Exports
@@ -615,7 +539,10 @@ __all__ = [
     # Event Bus
     "EventPublisher",
     "EventSubscriber",
+    "EventBus",
+    "EventBusService",
     # Job Queue
+    "Job",
     "JobQueue",
     "JobStore",
     "JobWorker",

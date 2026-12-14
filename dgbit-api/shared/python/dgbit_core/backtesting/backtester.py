@@ -1,13 +1,14 @@
-from dataclasses import dataclass, field
-from typing import List, Dict, Any, Optional
+import os
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
+
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-import os
 
-from dgbit_core.trading.strategy import BaseStrategy, WaveletReversalStrategy
 from dgbit_core.trading.position import Position, PositionSide
+from dgbit_core.trading.strategy import BaseStrategy, WaveletReversalStrategy
 
 
 @dataclass
@@ -28,30 +29,30 @@ class Trade:
     price: float
     quantity: float
     capital: float
-    pnl: Optional[float] = None
-    pnl_pct: Optional[float] = None
-    duration_minutes: Optional[float] = None
-    exit_type: Optional[str] = None  # 'take_profit' or 'stop_loss'
+    pnl: float | None = None
+    pnl_pct: float | None = None
+    duration_minutes: float | None = None
+    exit_type: str | None = None  # 'take_profit' or 'stop_loss'
 
 
 @dataclass
 class BacktestResult:
     """Results from a backtest run."""
-    trades: List[Trade]
-    equity_curve: List[Dict[str, Any]]
-    metrics: Dict[str, Any]
+    trades: list[Trade]
+    equity_curve: list[dict[str, Any]]
+    metrics: dict[str, Any]
     config: BacktestConfig
 
 
 class Backtester:
     """Backtesting engine with clean separation of concerns."""
 
-    def __init__(self, config: Optional[BacktestConfig] = None):
+    def __init__(self, config: BacktestConfig | None = None):
         self.config = config or BacktestConfig()
         self.strategy: BaseStrategy = WaveletReversalStrategy()
-        self.positions: List[Position] = []
-        self.trades: List[Trade] = []
-        self.equity_curve: List[Dict[str, Any]] = []
+        self.positions: list[Position] = []
+        self.trades: list[Trade] = []
+        self.equity_curve: list[dict[str, Any]] = []
         self.capital = self.config.initial_capital
 
     def run(self, data: pd.DataFrame) -> BacktestResult:
@@ -91,7 +92,7 @@ class Backtester:
 
     def _simulate(self, data: pd.DataFrame) -> None:
         """Simulate trading on test data."""
-        current_position: Optional[Position] = None
+        current_position: Position | None = None
 
         for i in range(len(data) - 1):
             current_data = data.iloc[:i + 1]
@@ -137,7 +138,7 @@ class Backtester:
         position: Position,
         candle: pd.Series,
         current_time: datetime,
-    ) -> Optional[tuple]:
+    ) -> tuple | None:
         """Check if position should be exited. Returns (exit_price, exit_type) if yes."""
         if candle['high'] >= position.take_profit_price:
             return position.take_profit_price, 'take_profit'
@@ -218,7 +219,7 @@ class Backtester:
         # Close position
         position.close(exit_price, current_time)
 
-    def _calculate_metrics(self) -> Dict[str, Any]:
+    def _calculate_metrics(self) -> dict[str, Any]:
         """Calculate performance metrics."""
         closed_positions = [p for p in self.positions if not p.is_open]
 
@@ -266,7 +267,7 @@ class Backtester:
             'losses': len(closed_positions) - wins,
         }
 
-    def plot_results(self, data: pd.DataFrame, result: BacktestResult, output_dir: str = None) -> Dict[str, str]:
+    def plot_results(self, data: pd.DataFrame, result: BacktestResult, output_dir: str = None) -> dict[str, str]:
         """Generate interactive plots of backtest results."""
         output_dir = output_dir or self.config.report_dir
         os.makedirs(output_dir, exist_ok=True)
@@ -303,7 +304,7 @@ class Backtester:
                 x=[t.timestamp for t in entries],
                 y=[t.price for t in entries],
                 mode='markers',
-                marker=dict(symbol='triangle-up', size=10, color='green'),
+                marker={"symbol": 'triangle-up', "size": 10, "color": 'green'},
                 name='Entry Points'
             ),
             row=1, col=1
@@ -316,7 +317,7 @@ class Backtester:
                 x=[t.timestamp for t in exits],
                 y=[t.price for t in exits],
                 mode='markers',
-                marker=dict(symbol='triangle-down', size=10, color='red'),
+                marker={"symbol": 'triangle-down', "size": 10, "color": 'red'},
                 name='Exit Points'
             ),
             row=1, col=1
@@ -329,7 +330,7 @@ class Backtester:
                 y=[e['capital'] for e in self.equity_curve],
                 mode='lines',
                 name='Account Balance',
-                line=dict(color='blue')
+                line={"color": 'blue'}
             ),
             row=2, col=1
         )
@@ -360,9 +361,9 @@ class Backtester:
         ]
 
         metrics_fig.add_trace(go.Table(
-            header=dict(values=['Metric', 'Value'], fill_color='paleturquoise', align='left'),
-            cells=dict(values=[[d['metric'] for d in metrics_data], [d['value'] for d in metrics_data]],
-                      fill_color='lavender', align='left')
+            header={"values": ['Metric', 'Value'], "fill_color": 'paleturquoise', "align": 'left'},
+            cells={"values": [[d['metric'] for d in metrics_data], [d['value'] for d in metrics_data]],
+                      "fill_color": 'lavender', "align": 'left'}
         ))
 
         metrics_fig.update_layout(title='Performance Metrics', height=400)

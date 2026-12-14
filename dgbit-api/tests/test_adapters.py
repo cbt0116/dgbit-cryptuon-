@@ -5,12 +5,11 @@ Tests verify that all adapters implement the correct interfaces
 and produce consistent output formats.
 """
 
-import pytest
-from datetime import datetime
-from unittest.mock import Mock, patch
-
 import sys
+from datetime import datetime
 from pathlib import Path
+
+import pytest
 
 # Add src to path
 SRC_DIR = Path(__file__).parent.parent / "src"
@@ -18,18 +17,15 @@ sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_data.adapters.base import (
     Exchange,
-    Interval,
-    Side,
-    OrderType,
-    PositionSide,
     ExchangeConfig,
+    Interval,
     Kline,
     KlineData,
-    Ticker,
-    Symbol,
     Order,
+    OrderType,
     Position,
-    Trade,
+    PositionSide,
+    Side,
 )
 from dgbit_data.adapters.factory import AdapterFactory
 

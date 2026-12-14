@@ -5,10 +5,10 @@ This module provides a unified interface for fetching market data
 from either Bybit directly or through the Data Service.
 """
 
-from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Optional, List, Protocol, Dict, Any
+from typing import Any, Protocol
+
 import pandas as pd
 from loguru import logger
 
@@ -20,14 +20,14 @@ class DataSource(Protocol):
         self,
         symbol: str,
         interval: str = "1",
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 1000,
     ) -> pd.DataFrame:
         """Fetch kline data."""
         ...
 
-    def fetch_symbols(self) -> List[Dict[str, str]]:
+    def fetch_symbols(self) -> list[dict[str, str]]:
         """Fetch available symbols."""
         ...
 
@@ -56,8 +56,8 @@ class BybitDataSource:
         self,
         symbol: str,
         interval: str = "1",
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 1000,
     ) -> pd.DataFrame:
         """Fetch kline data from Bybit."""
@@ -92,7 +92,7 @@ class BybitDataSource:
 
         return df
 
-    def fetch_symbols(self) -> List[Dict[str, str]]:
+    def fetch_symbols(self) -> list[dict[str, str]]:
         """Fetch available symbols from Bybit."""
         response = self.session.get_symbols(category="spot")
         return [
@@ -146,7 +146,7 @@ class DataServiceDataSource:
             self._socket = pynng.Req0(dial=self.address, block=False)
         return self._socket
 
-    def _send_request(self, command: str, payload: Dict[str, Any] = None) -> Dict[str, Any]:
+    def _send_request(self, command: str, payload: dict[str, Any] = None) -> dict[str, Any]:
         """Send request to data service."""
         import json
         socket = self._get_socket()
@@ -173,8 +173,8 @@ class DataServiceDataSource:
         self,
         symbol: str,
         interval: str = "1",
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 1000,
     ) -> pd.DataFrame:
         """Fetch klines from data service."""
@@ -218,7 +218,7 @@ class DataServiceDataSource:
         logger.debug(f"Fetched {len(df)} klines from data service")
         return df
 
-    def fetch_symbols(self) -> List[Dict[str, str]]:
+    def fetch_symbols(self) -> list[dict[str, str]]:
         """Fetch symbols from data service."""
         response = self._send_request("GET_SYMBOLS", {"exchange": "bybit"})
         if not response.get("success"):
@@ -256,7 +256,7 @@ class DataFetcher:
         df = fetcher.get_klines("BTCUSDT", limit=500)
     """
 
-    def __init__(self, config: Optional[DataFetcherConfig] = None):
+    def __init__(self, config: DataFetcherConfig | None = None):
         """Initialize data fetcher."""
         self.config = config or DataFetcherConfig()
 
@@ -273,10 +273,10 @@ class DataFetcher:
 
     def get_klines(
         self,
-        symbol: Optional[str] = None,
-        interval: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        symbol: str | None = None,
+        interval: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 1000,
     ) -> pd.DataFrame:
         """
@@ -307,7 +307,7 @@ class DataFetcher:
         self,
         min_volume: float = 1000000,
         min_change: float = 0.05,
-    ) -> List[str]:
+    ) -> list[str]:
         """Find volatile pairs meeting criteria."""
         tickers = self.source.fetch_symbols()
 

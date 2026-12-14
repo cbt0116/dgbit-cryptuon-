@@ -9,14 +9,13 @@ Provides work distribution across multiple workers with:
 """
 
 import asyncio
-import json
-import logging
 import sys
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 # Add parent to path
 SRC_DIR = Path(__file__).parent.parent.parent
@@ -26,8 +25,12 @@ import pynng
 from loguru import logger
 
 from dgbit_services import (
-    JobMessage, JobStatus, Event, EventType,
-    ServiceBase, ServiceType, ServiceRegistry
+    EventType,
+    JobMessage,
+    JobStatus,
+    ServiceBase,
+    ServiceRegistry,
+    ServiceType,
 )
 
 
@@ -36,19 +39,19 @@ class Job:
     """Represents a job in the system."""
     job_id: str
     job_type: str
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
     status: JobStatus = JobStatus.PENDING
     priority: int = 0
     created_at: datetime = field(default_factory=datetime.utcnow)
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    result: Optional[Any] = None
-    error: Optional[str] = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    result: Any | None = None
+    error: str | None = None
     retry_count: int = 0
     max_retries: int = 3
-    worker_id: Optional[str] = None
+    worker_id: str | None = None
     progress: int = 0
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_job_message(self) -> JobMessage:
         return JobMessage(
@@ -65,11 +68,11 @@ class JobStore:
     """In-memory job storage (replace with database in production)."""
 
     def __init__(self):
-        self._jobs: Dict[str, Job] = {}
-        self._by_status: Dict[JobStatus, List[str]] = {
+        self._jobs: dict[str, Job] = {}
+        self._by_status: dict[JobStatus, list[str]] = {
             status: [] for status in JobStatus
         }
-        self._by_type: Dict[str, List[str]] = {}
+        self._by_type: dict[str, list[str]] = {}
 
     def create(self, job: Job) -> Job:
         """Create a new job."""
@@ -80,7 +83,7 @@ class JobStore:
         self._by_type[job.job_type].append(job.job_id)
         return job
 
-    def get(self, job_id: str) -> Optional[Job]:
+    def get(self, job_id: str) -> Job | None:
         """Get a job by ID."""
         return self._jobs.get(job_id)
 
@@ -94,19 +97,19 @@ class JobStore:
         self._jobs[job.job_id] = job
         return job
 
-    def list_by_status(self, status: JobStatus) -> List[Job]:
+    def list_by_status(self, status: JobStatus) -> list[Job]:
         """List jobs by status."""
         return [self._jobs[jid] for jid in self._by_status[status]]
 
-    def list_by_type(self, job_type: str) -> List[Job]:
+    def list_by_type(self, job_type: str) -> list[Job]:
         """List jobs by type."""
         return [self._jobs[jid] for jid in self._by_type.get(job_type, [])]
 
-    def list_all(self, limit: int = 100) -> List[Job]:
+    def list_all(self, limit: int = 100) -> list[Job]:
         """List all jobs."""
         return list(self._jobs.values())[:limit]
 
-    def count(self, status: Optional[JobStatus] = None) -> int:
+    def count(self, status: JobStatus | None = None) -> int:
         """Count jobs."""
         if status:
             return len(self._by_status[status])
@@ -152,7 +155,7 @@ class JobQueue:
         """Set event bus for publishing events."""
         self._event_bus = event_bus
 
-    def _publish_event(self, event_type: str, data: Dict[str, Any]):
+    def _publish_event(self, event_type: str, data: dict[str, Any]):
         """Publish event if event bus is set."""
         if self._event_bus:
             self._event_bus.publish_sync(event_type, data, source="job_queue")
@@ -160,10 +163,10 @@ class JobQueue:
     def create_job(
         self,
         job_type: str,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         priority: int = 0,
         max_retries: int = 3,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] = None,
     ) -> Job:
         """Create and enqueue a job."""
         job_id = str(uuid.uuid4())
@@ -213,7 +216,7 @@ class JobQueue:
         self._ensure_push_socket()
         self._push_socket.send(job_message.to_bytes())
 
-    def get_job(self, job_id: str) -> Optional[Job]:
+    def get_job(self, job_id: str) -> Job | None:
         """Get a job by ID."""
         return self._store.get(job_id)
 
@@ -237,7 +240,7 @@ class JobQueue:
 
         return job
 
-    def mark_running(self, job_id: str, worker_id: str) -> Optional[Job]:
+    def mark_running(self, job_id: str, worker_id: str) -> Job | None:
         """Mark a job as running."""
         job = self._store.get(job_id)
         if job:
@@ -247,7 +250,7 @@ class JobQueue:
             return self.update_job(job)
         return None
 
-    def mark_completed(self, job_id: str, result: Any) -> Optional[Job]:
+    def mark_completed(self, job_id: str, result: Any) -> Job | None:
         """Mark a job as completed."""
         job = self._store.get(job_id)
         if job:
@@ -257,7 +260,7 @@ class JobQueue:
             return self.update_job(job)
         return None
 
-    def mark_failed(self, job_id: str, error: str) -> Optional[Job]:
+    def mark_failed(self, job_id: str, error: str) -> Job | None:
         """Mark a job as failed."""
         job = self._store.get(job_id)
         if job:
@@ -276,7 +279,7 @@ class JobQueue:
             return self.update_job(job)
         return None
 
-    def cancel(self, job_id: str) -> Optional[Job]:
+    def cancel(self, job_id: str) -> Job | None:
         """Cancel a job."""
         job = self._store.get(job_id)
         if job and job.status in [JobStatus.PENDING, JobStatus.QUEUED]:
@@ -286,7 +289,7 @@ class JobQueue:
             return self.update_job(job)
         return None
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """Get queue statistics."""
         return {
             "total": self._store.count(),
@@ -299,10 +302,10 @@ class JobQueue:
 
     def list_jobs(
         self,
-        status: Optional[JobStatus] = None,
-        job_type: Optional[str] = None,
+        status: JobStatus | None = None,
+        job_type: str | None = None,
         limit: int = 50,
-    ) -> List[Job]:
+    ) -> list[Job]:
         """List jobs with filters."""
         if status:
             jobs = self._store.list_by_status(status)
@@ -345,7 +348,7 @@ class JobWorker:
         self.pull_address = pull_address or self.PULL_ADDRESS
         self._socket = None
         self._running = False
-        self._handlers: Dict[str, Callable] = {}
+        self._handlers: dict[str, Callable] = {}
         self._job_queue = None
 
     def set_job_queue(self, job_queue: JobQueue):
@@ -463,7 +466,7 @@ class JobQueueService(ServiceBase):
 
     async def start(self):
         """Start the job queue service."""
-        from dgbit_services import ServiceRegistry, Event, EventType
+        from dgbit_services import EventType
 
         self._running = True
 
@@ -483,7 +486,6 @@ class JobQueueService(ServiceBase):
 
     async def stop(self):
         """Stop the job queue service."""
-        from dgbit_services import ServiceRegistry, Event, EventType
 
         self._running = False
 
@@ -494,7 +496,7 @@ class JobQueueService(ServiceBase):
         self._queue.close()
         logger.info("Job queue service stopped")
 
-    async def handle_command(self, message) -> Dict[str, Any]:
+    async def handle_command(self, message) -> dict[str, Any]:
         """Handle admin commands."""
         from dgbit_services import JobStatus
 

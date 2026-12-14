@@ -15,11 +15,10 @@ Commands:
 
 import asyncio
 import json
-import logging
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 # Add parent directories to path for imports
 SRC_DIR = Path(__file__).parent.parent
@@ -28,12 +27,17 @@ sys.path.insert(0, str(SRC_DIR))
 import pynng
 from loguru import logger
 
-from dgbit_data.models import (
-    KlineData, GetKlinesRequest, GetSymbolsRequest, BackfillRequest,
-    ServiceRequest, ServiceResponse, Exchange, Interval,
-)
-from dgbit_data.cache import CacheManager
 from dgbit_data.adapters import AdapterFactory
+from dgbit_data.cache import CacheManager
+from dgbit_data.models import (
+    BackfillRequest,
+    Exchange,
+    GetKlinesRequest,
+    GetSymbolsRequest,
+    Interval,
+    ServiceRequest,
+    ServiceResponse,
+)
 
 
 class DataService:
@@ -83,8 +87,8 @@ class DataService:
         self.testnet = testnet
 
         self.cache_manager = CacheManager(cache_dir)
-        self.adapters: Dict[Exchange, Any] = {}
-        self._socket: Optional[pynng.Rep0] = None
+        self.adapters: dict[Exchange, Any] = {}
+        self._socket: pynng.Rep0 | None = None
 
     def _get_adapter(self, exchange: Exchange):
         """Get or create adapter for exchange."""
@@ -97,7 +101,7 @@ class DataService:
             )
         return self.adapters[exchange]
 
-    def handle_get_klines(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_get_klines(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle GET_KLINES command."""
         try:
             request = GetKlinesRequest(**payload)
@@ -160,7 +164,7 @@ class DataService:
             logger.error(f"Error fetching klines: {e}")
             return {"success": False, "error": str(e)}
 
-    def handle_get_symbols(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_get_symbols(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle GET_SYMBOLS command."""
         try:
             request = GetSymbolsRequest(**payload)
@@ -179,7 +183,7 @@ class DataService:
             logger.error(f"Error fetching symbols: {e}")
             return {"success": False, "error": str(e)}
 
-    def handle_get_tickers(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_get_tickers(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle GET_TICKERS command."""
         try:
             exchange = Exchange(payload.get("exchange", "bybit"))
@@ -198,7 +202,7 @@ class DataService:
             logger.error(f"Error fetching tickers: {e}")
             return {"success": False, "error": str(e)}
 
-    def handle_backfill(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_backfill(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle BACKFILL command."""
         try:
             request = BackfillRequest(**payload)
@@ -263,7 +267,7 @@ class DataService:
             logger.error(f"Error during backfill: {e}")
             return {"success": False, "error": str(e)}
 
-    def handle_get_cache_status(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_get_cache_status(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle GET_CACHE_STATUS command."""
         try:
             status = self.cache_manager.get_status()
@@ -296,7 +300,7 @@ class DataService:
             logger.error(f"Error getting cache status: {e}")
             return {"success": False, "error": str(e)}
 
-    def handle_clear_cache(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_clear_cache(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle CLEAR_CACHE command."""
         try:
             count = self.cache_manager.clear_all()

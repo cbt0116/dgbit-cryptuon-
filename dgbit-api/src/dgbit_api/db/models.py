@@ -1,9 +1,10 @@
 import json
 from datetime import datetime
 from enum import Enum
-from typing import Optional, Dict, Any
-from tortoise import fields, models
+from typing import Any
+
 from pydantic import BaseModel
+from tortoise import fields, models
 
 
 class JobStatus(str, Enum):
@@ -28,12 +29,12 @@ class Job(models.Model):
     job_type: str = fields.CharField(max_length=50)
     status: str = fields.CharField(max_length=20, default=JobStatus.PENDING.value)
     payload: str = fields.TextField()  # JSON string
-    result: Optional[str] = fields.TextField(null=True)  # JSON string
-    error: Optional[str] = fields.TextField(null=True)
+    result: str | None = fields.TextField(null=True)  # JSON string
+    error: str | None = fields.TextField(null=True)
     created_at: datetime = fields.DatetimeField(auto_now_add=True)
     updated_at: datetime = fields.DatetimeField(auto_now=True)
-    started_at: Optional[datetime] = fields.DatetimeField(null=True)
-    completed_at: Optional[datetime] = fields.DatetimeField(null=True)
+    started_at: datetime | None = fields.DatetimeField(null=True)
+    completed_at: datetime | None = fields.DatetimeField(null=True)
 
     class Meta:
         table = "jobs"
@@ -43,7 +44,7 @@ class Job(models.Model):
         self.status = JobStatus.RUNNING.value
         self.started_at = datetime.utcnow()
 
-    def mark_complete(self, result: Dict[str, Any]) -> None:
+    def mark_complete(self, result: dict[str, Any]) -> None:
         self.status = JobStatus.COMPLETED.value
         self.result = json.dumps(result)
         self.completed_at = datetime.utcnow()
@@ -57,7 +58,7 @@ class Job(models.Model):
 # Pydantic schemas for API
 class JobCreateSchema(BaseModel):
     job_type: JobType
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
 
 
 class JobResponseSchema(BaseModel):
@@ -65,13 +66,13 @@ class JobResponseSchema(BaseModel):
     uuid: str
     job_type: str
     status: str
-    payload: Dict[str, Any]
-    result: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
+    payload: dict[str, Any]
+    result: dict[str, Any] | None = None
+    error: str | None = None
     created_at: datetime
     updated_at: datetime
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
 
     class Config:
         from_attributes = True
@@ -88,5 +89,5 @@ class BacktestPayloadSchema(BaseModel):
 class BacktestResponseSchema(BaseModel):
     job_uuid: str
     symbol: str
-    metrics: Dict[str, Any]
-    results: list[Dict[str, Any]]
+    metrics: dict[str, Any]
+    results: list[dict[str, Any]]

@@ -1,26 +1,26 @@
-from typing import Optional, List
+
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import get_logger
 from dgbit_api.db.models import JobStatus, JobType
-from dgbit_api.services.job_service import JobService
 from dgbit_api.infra.messaging import get_api_client
+from dgbit_api.services.job_service import JobService
 
 # Import service bus clients
 from dgbit_services import DataServiceClient
 from dgbit_services.data import get_data_api_helper
-from dgbit_services.strategy import StrategyClient
 from dgbit_services.execution import ExecutionClient
+from dgbit_services.strategy import StrategyClient
 
 logger = get_logger(__name__)
 router = APIRouter(prefix=settings.api_prefix)
 
 # Service bus clients (lazy initialization)
-_data_client: Optional[DataServiceClient] = None
-_strategy_client: Optional[StrategyClient] = None
-_execution_client: Optional[ExecutionClient] = None
+_data_client: DataServiceClient | None = None
+_strategy_client: StrategyClient | None = None
+_execution_client: ExecutionClient | None = None
 
 
 def get_data_client() -> DataServiceClient:
@@ -58,12 +58,12 @@ class JobResponse(BaseModel):
     job_type: str
     status: str
     payload: dict
-    result: Optional[dict] = None
-    error: Optional[str] = None
+    result: dict | None = None
+    error: str | None = None
     created_at: str
     updated_at: str
-    started_at: Optional[str] = None
-    completed_at: Optional[str] = None
+    started_at: str | None = None
+    completed_at: str | None = None
 
 
 class BacktestRequest(BaseModel):
@@ -125,7 +125,7 @@ async def schedule_backtest(request: BacktestRequest) -> dict:
         }
 
         logger.info(f"Dispatching backtest job {job.uuid} to worker")
-        response = await client.send(message)
+        await client.send(message)
 
         # Mark job as running
         await JobService.mark_running(job.uuid)
@@ -147,10 +147,10 @@ async def schedule_backtest(request: BacktestRequest) -> dict:
 
 @router.get("/jobs", tags=["jobs"], summary="List jobs")
 async def list_jobs(
-    status: Optional[JobStatus] = Query(None, description="Filter by status"),
-    job_type: Optional[JobType] = Query(None, description="Filter by type"),
+    status: JobStatus | None = Query(None, description="Filter by status"),
+    job_type: JobType | None = Query(None, description="Filter by type"),
     limit: int = Query(50, ge=1, le=100),
-) -> List[dict]:
+) -> list[dict]:
     """Return all jobs with optional filters."""
     jobs = await JobService.list_jobs(status=status, job_type=job_type, limit=limit)
     return [job_to_response(job) for job in jobs]
@@ -182,7 +182,6 @@ async def cancel_job(job_uuid: str) -> dict:
         raise HTTPException(status_code=400, detail=f"Cannot cancel job in {job.status} status")
 
     # Update job status - in a real app, you'd also signal the worker to stop
-    from dgbit_api.db.models import Job
     job.status = JobStatus.CANCELLED.value
     await job.save()
 
@@ -272,7 +271,7 @@ class OrderRequest(BaseModel):
     side: str  # "buy" or "sell"
     quantity: float
     order_type: str = "market"
-    price: Optional[float] = None
+    price: float | None = None
 
 
 class ClosePositionRequest(BaseModel):
@@ -281,7 +280,7 @@ class ClosePositionRequest(BaseModel):
 
 
 @router.get("/execution/orders", tags=["execution"], summary="List orders")
-async def list_orders(symbol: Optional[str] = None, status: Optional[str] = None) -> dict:
+async def list_orders(symbol: str | None = None, status: str | None = None) -> dict:
     """Get all orders."""
     client = get_execution_client()
     return client.get_orders(symbol=symbol, status=status)
@@ -350,7 +349,7 @@ class ConnectionManager:
     """Manage WebSocket connections."""
 
     def __init__(self):
-        self.active_connections: List[WebSocket] = []
+        self.active_connections: list[WebSocket] = []
 
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
@@ -413,7 +412,7 @@ async def websocket_job_updates(websocket: WebSocket, job_uuid: str):
         })
 
         while True:
-            data = await websocket.receive_text()
+            await websocket.receive_text()
             # Handle client messages (ping, unsubscribe, etc.)
             await websocket.send_json({"type": "ack", "job_uuid": job_uuid})
     except WebSocketDisconnect:

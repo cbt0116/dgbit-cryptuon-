@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, HTTPException
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from loguru import logger
@@ -7,7 +8,7 @@ from loguru import logger
 from dgbit_api.api.routes import router
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import setup_logging
-from dgbit_api.db.connection import init_db, close_db
+from dgbit_api.db.connection import close_db, init_db
 
 
 @asynccontextmanager

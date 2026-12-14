@@ -1,7 +1,6 @@
 import asyncio
 import json
-from contextlib import asynccontextmanager
-from typing import Optional, Any, Dict
+from typing import Any
 
 import pynng
 from loguru import logger
@@ -13,7 +12,7 @@ class NNGClient:
     def __init__(self, address: str, timeout_ms: int = 30000):
         self.address = address
         self.timeout_ms = timeout_ms
-        self._socket: Optional[pynng.Req0] = None
+        self._socket: pynng.Req0 | None = None
 
     async def connect(self) -> None:
         """Establish connection to the worker."""
@@ -24,7 +23,7 @@ class NNGClient:
         self._socket = pynng.Req0(dial=self.address, block=False)
         logger.info(f"NNG client connected to {self.address}")
 
-    async def send(self, message: Dict[str, Any]) -> Dict[str, Any]:
+    async def send(self, message: dict[str, Any]) -> dict[str, Any]:
         """Send a message and wait for response."""
         if self._socket is None:
             await self.connect()
@@ -53,7 +52,7 @@ class NNGWorker:
 
     def __init__(self, address: str):
         self.address = address
-        self._socket: Optional[pynng.Rep0] = None
+        self._socket: pynng.Rep0 | None = None
 
     async def start(self) -> None:
         """Start listening for messages."""
@@ -64,7 +63,7 @@ class NNGWorker:
         self._socket = pynng.Rep0(listen=self.address)
         logger.info(f"NNG worker listening on {self.address}")
 
-    async def recv(self) -> Dict[str, Any]:
+    async def recv(self) -> dict[str, Any]:
         """Receive a message."""
         if self._socket is None:
             raise RuntimeError("Worker not started")
@@ -77,7 +76,7 @@ class NNGWorker:
 
         return await loop.run_in_executor(None, _recv)
 
-    async def send(self, response: Dict[str, Any]) -> None:
+    async def send(self, response: dict[str, Any]) -> None:
         """Send a response."""
         if self._socket is None:
             raise RuntimeError("Worker not started")
@@ -99,7 +98,7 @@ class NNGWorker:
 
 
 # Global client instance
-_api_client: Optional[NNGClient] = None
+_api_client: NNGClient | None = None
 
 
 def get_api_client() -> NNGClient:

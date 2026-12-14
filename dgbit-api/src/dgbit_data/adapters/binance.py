@@ -14,23 +14,22 @@ Author: dgbit
 Version: 1.0.0
 """
 
-import asyncio
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+
 from loguru import logger
 
 from .base import (
     DataAdapter,
-    ExecutionAdapter,
-    ExchangeConfig,
     Exchange,
+    ExchangeConfig,
+    ExecutionAdapter,
+    Interval,
     Kline,
     KlineData,
-    Interval,
     Order,
     OrderBook,
-    OrderType,
     OrderStatus,
+    OrderType,
     Position,
     PositionSide,
     Side,
@@ -118,7 +117,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
             raise ImportError(
                 "ccxt is required for Binance adapter. "
                 "Install with: pip install ccxt"
-            )
+            ) from None
 
         client_attr = "_spot_client" if spot else "_futures_client"
         client = getattr(self, client_attr)
@@ -174,8 +173,8 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
         self,
         symbol: str,
         interval: Interval,
-        start_time: Optional[int] = None,
-        end_time: Optional[int] = None,
+        start_time: int | None = None,
+        end_time: int | None = None,
         limit: int = 100,
     ) -> KlineData:
         """
@@ -248,7 +247,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
                 data=[],
             )
 
-    def get_symbols(self) -> List[Symbol]:
+    def get_symbols(self) -> list[Symbol]:
         """
         Fetch available trading pairs.
 
@@ -294,7 +293,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to fetch symbols from Binance: {e}")
             return []
 
-    def get_tickers(self, symbol: Optional[str] = None) -> List[Ticker]:
+    def get_tickers(self, symbol: str | None = None) -> list[Ticker]:
         """
         Fetch market tickers.
 
@@ -324,7 +323,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to fetch tickers from Binance: {e}")
             return []
 
-    def _parse_ticker(self, ticker: Dict) -> Ticker:
+    def _parse_ticker(self, ticker: dict) -> Ticker:
         """Parse ccxt ticker to our format."""
         return Ticker(
             symbol=ticker.get("symbol", ""),
@@ -375,7 +374,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to fetch order book from Binance: {e}")
             return OrderBook(symbol=symbol, bids=[], asks=[])
 
-    def get_balance(self) -> Dict[str, float]:
+    def get_balance(self) -> dict[str, float]:
         """
         Fetch account balance.
 
@@ -404,8 +403,8 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
         side: Side,
         order_type: OrderType,
         quantity: float,
-        price: Optional[float] = None,
-        stop_price: Optional[float] = None,
+        price: float | None = None,
+        stop_price: float | None = None,
         time_in_force: str = "GTC",
     ) -> Order:
         """
@@ -506,7 +505,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
         self,
         order_id: str,
         symbol: str,
-    ) -> Optional[Order]:
+    ) -> Order | None:
         """
         Get order status.
 
@@ -554,8 +553,8 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
 
     def get_open_orders(
         self,
-        symbol: Optional[str] = None,
-    ) -> List[Order]:
+        symbol: str | None = None,
+    ) -> list[Order]:
         """
         Get all open orders.
 
@@ -601,7 +600,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
             logger.error(f"Failed to get open orders from Binance: {e}")
             return []
 
-    def get_positions(self, symbol: Optional[str] = None) -> List[Position]:
+    def get_positions(self, symbol: str | None = None) -> list[Position]:
         """
         Get current positions.
 
@@ -652,8 +651,8 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
         self,
         symbol: str,
         side: PositionSide,
-        quantity: Optional[float] = None,
-    ) -> List[Trade]:
+        quantity: float | None = None,
+    ) -> list[Trade]:
         """
         Close a position.
 

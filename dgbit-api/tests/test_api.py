@@ -1,14 +1,15 @@
+
 import pytest
 from fastapi.testclient import TestClient
-from unittest.mock import patch, MagicMock, AsyncMock
 
 
 @pytest.fixture
 def client():
     """Create a test client for the API without database initialization."""
     from fastapi import FastAPI
-    from dgbit_api.core.config import settings
+
     from dgbit_api.api.routes import router
+    from dgbit_api.core.config import settings
 
     # Create a minimal app for testing without lifespan
     app = FastAPI(title=settings.app_name, version="0.2.0")

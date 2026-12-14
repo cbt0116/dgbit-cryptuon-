@@ -1,6 +1,6 @@
 import sys
-import json
 from datetime import datetime
+
 from loguru import logger
 from pythonjsonlogger import jsonlogger
 

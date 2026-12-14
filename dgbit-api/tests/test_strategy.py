@@ -1,5 +1,6 @@
 import pytest
-from dgbit_core.trading.strategy import WaveletReversalStrategy, BaseStrategy
+
+from dgbit_core.trading.strategy import BaseStrategy, WaveletReversalStrategy
 
 
 class TestWaveletReversalStrategy:

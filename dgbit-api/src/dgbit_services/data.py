@@ -8,9 +8,7 @@ with the Data Service via NNG.
 import asyncio
 import json
 import sys
-from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
 
 # Add parent to path
 SRC_DIR = Path(__file__).parent.parent.parent
@@ -38,7 +36,7 @@ class DataServiceClient:
             logger.info(f"Data service client connected to {self.address}")
         return self._socket
 
-    def _send(self, command: str, payload: Dict = None) -> Dict:
+    def _send(self, command: str, payload: dict = None) -> dict:
         """Send a command and get response."""
         socket = self._get_socket()
 
@@ -69,7 +67,7 @@ class DataServiceClient:
         limit: int = 1000,
         use_cache: bool = True,
         force_refresh: bool = False,
-    ) -> Dict:
+    ) -> dict:
         """Fetch kline data."""
         return self._send("GET_KLINES", {
             "symbol": symbol,
@@ -92,7 +90,7 @@ class DataServiceClient:
         limit: int = 1000,
         use_cache: bool = True,
         force_refresh: bool = False,
-    ) -> Dict:
+    ) -> dict:
         """Fetch kline data (synchronous wrapper)."""
         import asyncio
         loop = asyncio.new_event_loop()
@@ -104,11 +102,11 @@ class DataServiceClient:
         finally:
             loop.close()
 
-    async def get_symbols(self, exchange: str = "bybit") -> Dict:
+    async def get_symbols(self, exchange: str = "bybit") -> dict:
         """Get available symbols."""
         return self._send("GET_SYMBOLS", {"exchange": exchange})
 
-    async def get_tickers(self, exchange: str = "bybit") -> Dict:
+    async def get_tickers(self, exchange: str = "bybit") -> dict:
         """Get market tickers."""
         return self._send("GET_TICKERS", {"exchange": exchange})
 
@@ -120,7 +118,7 @@ class DataServiceClient:
         start_time: int = None,
         end_time: int = None,
         replace_existing: bool = False,
-    ) -> Dict:
+    ) -> dict:
         """Trigger data backfill."""
         return self._send("BACKFILL", {
             "symbol": symbol,
@@ -131,15 +129,15 @@ class DataServiceClient:
             "replace_existing": replace_existing,
         })
 
-    async def get_cache_status(self) -> Dict:
+    async def get_cache_status(self) -> dict:
         """Get cache status."""
         return self._send("GET_CACHE_STATUS", {})
 
-    async def clear_cache(self) -> Dict:
+    async def clear_cache(self) -> dict:
         """Clear the cache."""
         return self._send("CLEAR_CACHE", {})
 
-    async def ping(self) -> Dict:
+    async def ping(self) -> dict:
         """Ping the data service."""
         return self._send("ping", {})
 
@@ -171,7 +169,7 @@ class DataAPIHelper:
         symbol: str,
         interval: str = "1h",
         limit: int = 100,
-    ) -> Dict:
+    ) -> dict:
         """
         Get market data for a symbol.
 
@@ -207,7 +205,7 @@ class DataAPIHelper:
 
         return {"error": response.get("error", "Failed to fetch data")}
 
-    async def get_available_symbols(self) -> List[str]:
+    async def get_available_symbols(self) -> list[str]:
         """Get list of available trading symbols."""
         response = await self.client.get_symbols()
         if response.get("success"):
@@ -215,7 +213,7 @@ class DataAPIHelper:
             return [s.get("symbol") for s in symbols if s.get("status") == "Trading"]
         return []
 
-    async def get_cache_info(self) -> Dict:
+    async def get_cache_info(self) -> dict:
         """Get cache statistics."""
         response = await self.client.get_cache_status()
         if response.get("success"):
@@ -224,7 +222,7 @@ class DataAPIHelper:
 
 
 # Global helper instance
-_data_api_helper: Optional[DataAPIHelper] = None
+_data_api_helper: DataAPIHelper | None = None
 
 
 def get_data_api_helper() -> DataAPIHelper:

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, Optional
+from typing import Any
 from uuid import UUID, uuid4
 
 
@@ -24,12 +24,12 @@ class Job:
     """Represents a long-running task executed by a background worker."""
 
     job_type: JobType
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
     id: UUID = field(default_factory=uuid4)
     status: JobStatus = JobStatus.PENDING
     created_at: datetime = field(default_factory=datetime.utcnow)
     updated_at: datetime = field(default_factory=datetime.utcnow)
-    error: Optional[str] = None
+    error: str | None = None
 
     def mark_running(self) -> None:
         self.status = JobStatus.RUNNING

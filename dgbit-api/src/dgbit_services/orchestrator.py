@@ -8,9 +8,8 @@ and provides unified health monitoring.
 import asyncio
 import signal
 import sys
-from pathlib import Path
-from typing import Dict, List, Optional
 from dataclasses import dataclass
+from pathlib import Path
 
 SRC_DIR = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(SRC_DIR))
@@ -26,7 +25,7 @@ class ServiceConfig:
     func: str
     address: str
     auto_start: bool = True
-    depends_on: List[str] = None
+    depends_on: list[str] = None
 
 
 class ServiceBusOrchestrator:
@@ -81,9 +80,9 @@ class ServiceBusOrchestrator:
         ),
     ]
 
-    def __init__(self, services: List[ServiceConfig] = None):
+    def __init__(self, services: list[ServiceConfig] = None):
         self._services = services or self.SERVICES
-        self._running_services: Dict[str, asyncio.Task] = {}
+        self._running_services: dict[str, asyncio.Task] = {}
         self._shutdown_event = asyncio.Event()
 
     async def start_service(self, config: ServiceConfig) -> asyncio.Task:

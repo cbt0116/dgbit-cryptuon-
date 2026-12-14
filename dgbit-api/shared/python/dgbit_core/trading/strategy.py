@@ -42,13 +42,10 @@ This module provides a flexible, extensible trading strategy framework.
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import (
-    Tuple, Protocol, Dict, Any, Optional, Type, Callable,
-    TypeVar, Generic
-)
 from enum import Enum
-import pandas as pd
+from typing import Any, Protocol, TypeVar
 
+import pandas as pd
 
 # Type variable for strategy instances
 StrategyT = TypeVar("StrategyT", bound="BaseStrategy")
@@ -79,7 +76,7 @@ class StrategyMetadata:
     version: str = "0.1.0"
     signal_type: SignalType = SignalType.CUSTOM
     default_direction: TradeDirection = TradeDirection.LONG
-    parameters: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    parameters: dict[str, dict[str, Any]] = field(default_factory=dict)
     requires_training: bool = False
 
 
@@ -154,7 +151,7 @@ class BaseStrategy(ABC):
         """
         ...
 
-    def train(self, data: pd.DataFrame) -> None:
+    def train(self, data: pd.DataFrame) -> None:  # noqa: B027 - optional hook
         """Train the strategy if needed.
 
         Args:
@@ -162,7 +159,7 @@ class BaseStrategy(ABC):
         """
         pass
 
-    def should_enter(self, data: pd.DataFrame) -> Tuple[bool, float, TradeDirection]:
+    def should_enter(self, data: pd.DataFrame) -> tuple[bool, float, TradeDirection]:
         """
         Determine if we should enter a trade.
 
@@ -181,7 +178,7 @@ class BaseStrategy(ABC):
         self,
         entry_price: float,
         direction: TradeDirection = TradeDirection.LONG,
-    ) -> Tuple[float, float]:
+    ) -> tuple[float, float]:
         """Calculate take profit and stop loss prices.
 
         Args:
@@ -231,7 +228,7 @@ class BaseStrategy(ABC):
             raise ValueError(f"Missing required columns: {missing}")
         return True
 
-    def get_config(self) -> Dict[str, Any]:
+    def get_config(self) -> dict[str, Any]:
         """Return strategy configuration for serialization."""
         return {
             "name": self.name,
@@ -314,10 +311,10 @@ class StrategyRegistry:
     """Registry for trading strategies with factory pattern."""
 
     def __init__(self):
-        self._registry: Dict[str, Type[BaseStrategy]] = {}
-        self._metadata: Dict[str, StrategyMetadata] = {}
+        self._registry: dict[str, type[BaseStrategy]] = {}
+        self._metadata: dict[str, StrategyMetadata] = {}
 
-    def register(self, strategy_class: Type[BaseStrategy]) -> Type[BaseStrategy]:
+    def register(self, strategy_class: type[BaseStrategy]) -> type[BaseStrategy]:
         """Register a strategy class.
 
         Args:
@@ -334,7 +331,7 @@ class StrategyRegistry:
         self._metadata[name] = strategy_class.metadata
         return strategy_class
 
-    def get(self, name: str) -> Optional[Type[BaseStrategy]]:
+    def get(self, name: str) -> type[BaseStrategy] | None:
         """Get a strategy class by name."""
         return self._registry.get(name)
 
@@ -359,11 +356,11 @@ class StrategyRegistry:
             )
         return strategy_class(**kwargs)
 
-    def list_strategies(self) -> Dict[str, StrategyMetadata]:
+    def list_strategies(self) -> dict[str, StrategyMetadata]:
         """List all registered strategies with their metadata."""
         return self._metadata.copy()
 
-    def get_params_schema(self, name: str) -> Dict[str, Any]:
+    def get_params_schema(self, name: str) -> dict[str, Any]:
         """Get the parameters schema for a strategy."""
         strategy_class = self._registry.get(name)
         if strategy_class is None:
@@ -388,7 +385,7 @@ def create_strategy(name: str, **kwargs) -> BaseStrategy:
     return strategy_registry.create(name, **kwargs)
 
 
-def list_available_strategies() -> Dict[str, StrategyMetadata]:
+def list_available_strategies() -> dict[str, StrategyMetadata]:
     """List all available strategies."""
     return strategy_registry.list_strategies()
 

@@ -6,21 +6,18 @@ Provides a convenient interface for other services to fetch market data.
 
 import asyncio
 import json
-from datetime import datetime
-from typing import Any, Dict, Optional, List
-from pathlib import Path
 import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 # Add parent directories to path
 SRC_DIR = Path(__file__).parent.parent
 sys.path.insert(0, str(SRC_DIR))
 
 import pynng
-from loguru import logger
 
-from dgbit_data.models import (
-    KlineData, ServiceRequest, ServiceResponse, Exchange, Interval
-)
+from dgbit_data.models import Exchange, Interval, KlineData, ServiceRequest
 
 
 class DataServiceClient:
@@ -47,7 +44,7 @@ class DataServiceClient:
         """
         self.address = address
         self.timeout_ms = timeout_ms
-        self._socket: Optional[pynng.Req0] = None
+        self._socket: pynng.Req0 | None = None
 
     def _get_socket(self) -> pynng.Req0:
         """Get or create socket."""
@@ -55,7 +52,7 @@ class DataServiceClient:
             self._socket = pynng.Req0(dial=self.address, block=False)
         return self._socket
 
-    def _send_request(self, command: str, payload: Dict[str, Any] = None) -> Dict[str, Any]:
+    def _send_request(self, command: str, payload: dict[str, Any] = None) -> dict[str, Any]:
         """Send a request to the data service."""
         socket = self._get_socket()
 
@@ -89,8 +86,8 @@ class DataServiceClient:
         symbol: str,
         interval: str = "1",
         exchange: str = "bybit",
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 1000,
         use_cache: bool = True,
         force_refresh: bool = False,
@@ -159,7 +156,7 @@ class DataServiceClient:
             source=__import__("dgbit_data.models", fromlist=["DataSource"]).DataSource(data["source"]),
         )
 
-    def get_symbols(self, exchange: str = "bybit") -> List[Dict[str, Any]]:
+    def get_symbols(self, exchange: str = "bybit") -> list[dict[str, Any]]:
         """Get list of available symbols."""
         response = self._send_request("GET_SYMBOLS", {"exchange": exchange})
 
@@ -168,7 +165,7 @@ class DataServiceClient:
 
         return response["data"]["symbols"]
 
-    def get_tickers(self, exchange: str = "bybit") -> List[Dict[str, Any]]:
+    def get_tickers(self, exchange: str = "bybit") -> list[dict[str, Any]]:
         """Get market tickers."""
         response = self._send_request("GET_TICKERS", {"exchange": exchange})
 
@@ -185,7 +182,7 @@ class DataServiceClient:
         end_time: datetime,
         exchange: str = "bybit",
         replace_existing: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Trigger data backfill."""
         payload = {
             "symbol": symbol,
@@ -203,7 +200,7 @@ class DataServiceClient:
 
         return response["data"]
 
-    def get_cache_status(self) -> Dict[str, Any]:
+    def get_cache_status(self) -> dict[str, Any]:
         """Get cache status."""
         response = self._send_request("GET_CACHE_STATUS", {})
 
@@ -224,7 +221,7 @@ class DataServiceClient:
     def health_check(self) -> bool:
         """Check if data service is healthy."""
         try:
-            status = self.get_cache_status()
+            self.get_cache_status()
             return True
         except Exception:
             return False
@@ -251,7 +248,7 @@ def get_klines(
 def get_symbols(
     exchange: str = "bybit",
     address: str = "ipc:///tmp/dgbit_data.ipc",
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Quick function to get symbols without creating a client."""
     client = DataServiceClient(address=address)
     try:

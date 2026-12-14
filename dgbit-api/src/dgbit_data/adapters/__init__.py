@@ -25,28 +25,28 @@ Usage:
 
 from .base import (
     DataAdapter,
-    ExecutionAdapter,
-    ExchangeConfig,
-    KlineData,
-    Kline,
-    Ticker,
-    Symbol,
-    OrderBook,
-    Order,
-    Position,
-    Trade,
     Exchange,
+    ExchangeConfig,
+    ExecutionAdapter,
     Interval,
-    Side,
-    OrderType,
+    Kline,
+    KlineData,
+    Order,
+    OrderBook,
     OrderStatus,
+    OrderType,
+    Position,
     PositionSide,
+    Side,
+    Symbol,
+    Ticker,
+    Trade,
 )
-from .bybit import BybitAdapter
 from .binance import BinanceAdapter
+from .bybit import BybitAdapter
 from .coinbase import CoinbaseAdapter
-from .okx import OKXAdapter
 from .factory import AdapterFactory
+from .okx import OKXAdapter
 
 __all__ = [
     # Base interfaces

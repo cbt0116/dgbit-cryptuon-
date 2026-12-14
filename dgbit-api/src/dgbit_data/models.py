@@ -5,12 +5,12 @@ These models provide validated data contracts for all market data
 exchanged between the data service and clients.
 """
 
-from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional, Dict, Any, List
-from pydantic import BaseModel, Field, validator
+from typing import Any
+
 import pandas as pd
+from pydantic import BaseModel, Field, validator
 
 
 class Interval(str, Enum):
@@ -77,9 +77,9 @@ class KlineData(BaseModel):
     start_time: datetime = Field(description="Data start time")
     end_time: datetime = Field(description="Data end time")
     count: int = Field(ge=0, description="Number of klines")
-    data: List[KlineBase] = Field(description="Kline records")
+    data: list[KlineBase] = Field(description="Kline records")
     source: DataSource = Field(default=DataSource.LIVE, description="Data source")
-    cached_at: Optional[datetime] = Field(None, description="When data was cached")
+    cached_at: datetime | None = Field(None, description="When data was cached")
 
     @validator("end_time")
     def end_time_must_be_after_start(cls, v, values):
@@ -166,8 +166,8 @@ class SymbolInfo(BaseModel):
     max_quantity: float = Field(gt=0, description="Maximum order quantity")
     tick_size: float = Field(gt=0, description="Price tick size")
     step_size: float = Field(gt=0, description="Quantity step size")
-    created_at: Optional[datetime] = Field(None, description="When symbol was added")
-    metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional data")
+    created_at: datetime | None = Field(None, description="When symbol was added")
+    metadata: dict[str, Any] = Field(default_factory=dict, description="Additional data")
 
 
 class MarketSummary(BaseModel):
@@ -193,8 +193,8 @@ class CacheInfo(BaseModel):
     symbol: str = Field(..., description="Trading pair")
     exchange: Exchange = Field(..., description="Exchange name")
     interval: Interval = Field(..., description="Kline interval")
-    start_time: Optional[datetime] = Field(None, description="Earliest cached data")
-    end_time: Optional[datetime] = Field(None, description="Latest cached data")
+    start_time: datetime | None = Field(None, description="Earliest cached data")
+    end_time: datetime | None = Field(None, description="Latest cached data")
     record_count: int = Field(default=0, description="Number of records")
     file_path: str = Field(..., description="Cache file path")
     file_size_bytes: int = Field(default=0, description="File size in bytes")
@@ -208,9 +208,9 @@ class CacheStatus(BaseModel):
     total_symbols: int = Field(default=0, description="Total cached symbols")
     total_files: int = Field(default=0, description="Total cache files")
     total_size_bytes: int = Field(default=0, description="Total cache size")
-    oldest_data: Optional[datetime] = Field(None, description="Oldest cached data")
-    newest_data: Optional[datetime] = Field(None, description="Newest cached data")
-    symbol_details: List[CacheInfo] = Field(default_factory=list, description="Per-symbol info")
+    oldest_data: datetime | None = Field(None, description="Oldest cached data")
+    newest_data: datetime | None = Field(None, description="Newest cached data")
+    symbol_details: list[CacheInfo] = Field(default_factory=list, description="Per-symbol info")
 
 
 # =============================================================================
@@ -222,8 +222,8 @@ class GetKlinesRequest(BaseModel):
     symbol: str = Field(..., description="Trading pair symbol")
     exchange: Exchange = Field(default=Exchange.BYBIT, description="Exchange name")
     interval: Interval = Field(default=Interval.M1, description="Kline interval")
-    start_time: Optional[datetime] = Field(None, description="Start time")
-    end_time: Optional[datetime] = Field(None, description="End time")
+    start_time: datetime | None = Field(None, description="Start time")
+    end_time: datetime | None = Field(None, description="End time")
     limit: int = Field(default=1000, ge=1, le=10000, description="Max records")
     use_cache: bool = Field(default=True, description="Use cached data if available")
     force_refresh: bool = Field(default=False, description="Force refresh from exchange")
@@ -232,7 +232,7 @@ class GetKlinesRequest(BaseModel):
 class GetSymbolsRequest(BaseModel):
     """Request for symbol list."""
     exchange: Exchange = Field(default=Exchange.BYBIT, description="Exchange name")
-    status: Optional[SymbolStatus] = Field(None, description="Filter by status")
+    status: SymbolStatus | None = Field(None, description="Filter by status")
 
 
 class BackfillRequest(BaseModel):
@@ -248,7 +248,7 @@ class BackfillRequest(BaseModel):
 class ServiceRequest(BaseModel):
     """Generic service request."""
     command: str = Field(..., description="Command name")
-    payload: Dict[str, Any] = Field(default_factory=dict, command="Command payload")
+    payload: dict[str, Any] = Field(default_factory=dict, command="Command payload")
     request_id: str = Field(default_factory=lambda: __import__("uuid").uuid4().hex)
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
@@ -258,12 +258,12 @@ class ServiceResponse(BaseModel):
     success: bool = Field(..., description="Whether request succeeded")
     command: str = Field(..., description="Command name")
     request_id: str = Field(..., description="Request ID for correlation")
-    data: Optional[Dict[str, Any]] = Field(None, description="Response data")
-    error: Optional[str] = Field(None, description="Error message if failed")
+    data: dict[str, Any] | None = Field(None, description="Response data")
+    error: str | None = Field(None, description="Error message if failed")
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
     @classmethod
-    def ok(cls, command: str, request_id: str, data: Dict[str, Any] = None) -> "ServiceResponse":
+    def ok(cls, command: str, request_id: str, data: dict[str, Any] = None) -> "ServiceResponse":
         return cls(success=True, command=command, request_id=request_id, data=data)
 
     @classmethod

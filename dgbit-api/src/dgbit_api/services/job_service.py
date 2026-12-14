@@ -1,6 +1,5 @@
 import json
-from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Any
 
 from loguru import logger
 from tortoise.expressions import Q
@@ -12,7 +11,7 @@ class JobService:
     """Async service for managing jobs with TortoiseORM."""
 
     @staticmethod
-    async def create(job_type: JobType, payload: Dict[str, Any]) -> Job:
+    async def create(job_type: JobType, payload: dict[str, Any]) -> Job:
         """Create a new job."""
         import uuid
         job = Job(
@@ -25,22 +24,22 @@ class JobService:
         return job
 
     @staticmethod
-    async def get_by_uuid(uuid: str) -> Optional[Job]:
+    async def get_by_uuid(uuid: str) -> Job | None:
         """Get a job by UUID."""
         return await Job.get_or_none(uuid=uuid)
 
     @staticmethod
-    async def get_by_id(job_id: int) -> Optional[Job]:
+    async def get_by_id(job_id: int) -> Job | None:
         """Get a job by ID."""
         return await Job.get_or_none(id=job_id)
 
     @staticmethod
     async def list_jobs(
-        status: Optional[JobStatus] = None,
-        job_type: Optional[JobType] = None,
+        status: JobStatus | None = None,
+        job_type: JobType | None = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> List[Job]:
+    ) -> list[Job]:
         """List jobs with optional filters."""
         query = Q()
         if status:
@@ -51,12 +50,12 @@ class JobService:
         return await Job.filter(query).limit(limit).offset(offset).order_by("-created_at")
 
     @staticmethod
-    async def list_all(limit: int = 100) -> List[Job]:
+    async def list_all(limit: int = 100) -> list[Job]:
         """List all jobs."""
         return await Job.all().limit(limit).order_by("-created_at")
 
     @staticmethod
-    async def mark_running(job_uuid: str) -> Optional[Job]:
+    async def mark_running(job_uuid: str) -> Job | None:
         """Mark a job as running."""
         job = await JobService.get_by_uuid(job_uuid)
         if job:
@@ -66,7 +65,7 @@ class JobService:
         return job
 
     @staticmethod
-    async def mark_complete(job_uuid: str, result: Dict[str, Any]) -> Optional[Job]:
+    async def mark_complete(job_uuid: str, result: dict[str, Any]) -> Job | None:
         """Mark a job as completed with results."""
         job = await JobService.get_by_uuid(job_uuid)
         if job:
@@ -76,7 +75,7 @@ class JobService:
         return job
 
     @staticmethod
-    async def mark_failed(job_uuid: str, reason: str) -> Optional[Job]:
+    async def mark_failed(job_uuid: str, reason: str) -> Job | None:
         """Mark a job as failed with error message."""
         job = await JobService.get_by_uuid(job_uuid)
         if job:
@@ -86,17 +85,17 @@ class JobService:
         return job
 
     @staticmethod
-    async def pending_jobs() -> List[Job]:
+    async def pending_jobs() -> list[Job]:
         """Get all pending jobs."""
         return await Job.filter(status=JobStatus.PENDING.value).order_by("created_at")
 
     @staticmethod
-    async def running_jobs() -> List[Job]:
+    async def running_jobs() -> list[Job]:
         """Get all running jobs."""
         return await Job.filter(status=JobStatus.RUNNING.value)
 
     @staticmethod
-    async def get_stats() -> Dict[str, Any]:
+    async def get_stats() -> dict[str, Any]:
         """Get job statistics."""
         total = await Job.all().count()
         pending = await Job.filter(status=JobStatus.PENDING.value).count()

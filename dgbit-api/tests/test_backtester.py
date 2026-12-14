@@ -1,5 +1,6 @@
 import pytest
-from dgbit_core.backtesting.backtester import Backtester, BacktestConfig, BacktestResult
+
+from dgbit_core.backtesting.backtester import BacktestConfig, Backtester, BacktestResult
 
 
 class TestBacktester:

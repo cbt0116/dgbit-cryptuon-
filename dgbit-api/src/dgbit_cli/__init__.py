@@ -28,7 +28,6 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from typing import Optional
 
 import click
 from loguru import logger
@@ -84,7 +83,6 @@ def service_cmd():
 @click.pass_context
 def service_start(ctx, service, foreground):
     """Start a service or all services"""
-    verbose = ctx.obj.get("verbose", False)
 
     if service == "all":
         click.echo("Starting all services...")
@@ -307,7 +305,7 @@ def strategy_info(ctx, name):
             click.echo(f"Strategy: {metadata.name}")
             click.echo(f"  Version: {metadata.version}")
             click.echo(f"  Description: {metadata.description}")
-            click.echo(f"  Parameters:")
+            click.echo("  Parameters:")
             for param, info in metadata.parameters_schema.items():
                 click.echo(f"    {param}: {info}")
         else:
@@ -324,8 +322,9 @@ def strategy_info(ctx, name):
 @click.pass_context
 def strategy_signal(ctx, strategy_name, symbol, data):
     """Generate a trading signal"""
-    from dgbit_core.trading.strategy import StrategyRegistry
     import pandas as pd
+
+    from dgbit_core.trading.strategy import StrategyRegistry
 
     click.echo(f"Generating signal for {strategy_name} on {symbol}...")
 
@@ -389,11 +388,12 @@ def backtest_cmd():
 @click.pass_context
 def backtest_run(ctx, symbol, interval, strategy, initial_capital, limit, output):
     """Run a backtest"""
-    from dgbit_backtest import Backtester, BacktestConfig
-    from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig, Interval
     import pandas as pd
+    from dgbit_backtest import BacktestConfig, Backtester
 
-    click.echo(f"Running backtest...")
+    from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig, Interval
+
+    click.echo("Running backtest...")
     click.echo(f"  Symbol: {symbol}")
     click.echo(f"  Interval: {interval}")
     click.echo(f"  Strategy: {strategy}")
@@ -480,7 +480,8 @@ def trade_cmd():
 def trade_order(ctx, side, symbol, quantity, price, exchange, order_type):
     """Create an order"""
     from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig
-    from dgbit_data.adapters.base import Side as OrderSide, OrderType as OType
+    from dgbit_data.adapters.base import OrderType as OType
+    from dgbit_data.adapters.base import Side as OrderSide
 
     click.echo(f"Creating {order_type} {side} order...")
     click.echo(f"  Symbol: {symbol}")
@@ -502,7 +503,7 @@ def trade_order(ctx, side, symbol, quantity, price, exchange, order_type):
             price=price,
         )
 
-        click.echo(f"\nOrder created:")
+        click.echo("\nOrder created:")
         click.echo(f"  Order ID: {order.order_id}")
         click.echo(f"  Status: {order.status.value}")
 
@@ -528,7 +529,7 @@ def trade_positions(ctx, exchange):
         positions = adapter.get_positions()
 
         if positions:
-            click.echo(f"\nOpen Positions:")
+            click.echo("\nOpen Positions:")
             click.echo("-" * 60)
             for pos in positions:
                 click.echo(f"  {pos.symbol} ({pos.side.value}):")
@@ -588,13 +589,13 @@ def job_list(ctx, status, limit):
     click.echo("Fetching jobs...")
 
     try:
-        from dgbit_api.services.job_service import JobService
         from dgbit_api.db.models import JobStatus
+        from dgbit_api.services.job_service import JobService
 
         status_enum = JobStatus(status) if status else None
         jobs = asyncio.run(JobService.list_jobs(status=status_enum, limit=limit))
 
-        click.echo(f"\nJobs:")
+        click.echo("\nJobs:")
         click.echo("-" * 80)
         for job in jobs:
             click.echo(f"  {job.uuid} | {job.job_type} | {job.status} | {job.created_at}")
@@ -662,7 +663,7 @@ def util_health(ctx):
 @click.pass_context
 def util_version(ctx):
     """Show version information"""
-    from importlib.metadata import version, PackageNotFoundError
+    from importlib.metadata import PackageNotFoundError, version
 
     click.echo("dgbit Platform Version Info")
     click.echo("-" * 40)
@@ -696,6 +697,7 @@ def dashboard_cmd(ctx, host, port):
     click.echo("Press Ctrl+C to stop")
 
     import uvicorn
+
     from dgbit_api.main import app
 
     uvicorn.run(app, host=host, port=port, reload=False)
@@ -771,8 +773,8 @@ def frontend_cmd(ctx, port):
     click.echo(f"Starting frontend at http://localhost:{port}")
     click.echo("Press Ctrl+C to stop")
 
-    import subprocess
     import os
+    import subprocess
 
     # Look for dgbit-ui in sibling directory
     current_dir = Path(__file__).parent.parent.parent
@@ -799,8 +801,8 @@ def main():
 
 def run_frontend():
     """Run the frontend development server."""
-    import subprocess
     import os
+    import subprocess
 
     frontend_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'frontend')
     subprocess.run(['npm', 'run', 'dev'], cwd=frontend_dir, check=True)
