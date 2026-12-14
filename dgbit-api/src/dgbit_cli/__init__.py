@@ -175,7 +175,7 @@ def data_cmd():
 @click.pass_context
 def data_klines(ctx, symbol, exchange, interval, limit, output):
     """Fetch kline/candlestick data"""
-    from dgbit_data.adapters import AdapterFactory, Exchange, Interval
+    from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig, Interval
 
     click.echo(f"Fetching {interval} klines for {symbol} from {exchange}...")
 
@@ -220,7 +220,7 @@ def data_klines(ctx, symbol, exchange, interval, limit, output):
 @click.pass_context
 def data_tickers(ctx, exchange, symbol):
     """Fetch market tickers"""
-    from dgbit_data.adapters import AdapterFactory, Exchange
+    from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig
 
     click.echo(f"Fetching tickers from {exchange}...")
 
@@ -245,7 +245,7 @@ def data_tickers(ctx, exchange, symbol):
 @click.pass_context
 def data_symbols(ctx, exchange):
     """List available trading pairs"""
-    from dgbit_data.adapters import AdapterFactory, Exchange
+    from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig
 
     click.echo(f"Fetching symbols from {exchange}...")
 
@@ -337,7 +337,7 @@ def strategy_signal(ctx, strategy_name, symbol, data):
             df = pd.read_csv(data)
         else:
             # Fetch from exchange
-            from dgbit_data.adapters import AdapterFactory, Exchange, Interval
+            from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig, Interval
             adapter = AdapterFactory.create_data_adapter(
                 exchange=Exchange.BINANCE,
                 config=ExchangeConfig(testnet=True)
@@ -390,7 +390,7 @@ def backtest_cmd():
 def backtest_run(ctx, symbol, interval, strategy, initial_capital, limit, output):
     """Run a backtest"""
     from dgbit_backtest import Backtester, BacktestConfig
-    from dgbit_data.adapters import AdapterFactory, Exchange, Interval
+    from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig, Interval
     import pandas as pd
 
     click.echo(f"Running backtest...")
@@ -650,7 +650,7 @@ def util_health(ctx):
 
     # Check services
     click.echo("\nExchange Adapters:")
-    from dgbit_data.adapters import AdapterFactory
+    from dgbit_data.adapters import AdapterFactory, ExchangeConfig
 
     exchanges = AdapterFactory.health_check_all(ExchangeConfig(testnet=True))
     for exchange, healthy in exchanges.items():
