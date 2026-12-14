@@ -11,7 +11,6 @@
 <p align="center">
   <a href="https://pypi.org/project/dgbit/"><img src="https://img.shields.io/pypi/v/dgbit?color=blue&label=PyPI" alt="PyPI version"></a>
   <a href="https://pypi.org/project/dgbit/"><img src="https://img.shields.io/pypi/pyversions/dgbit" alt="Python versions"></a>
-  <a href="https://hub.docker.com/r/cryptuon/dgbit"><img src="https://img.shields.io/docker/v/cryptuon/dgbit?label=Docker" alt="Docker"></a>
   <a href="https://github.com/cryptuon/dgbit/actions"><img src="https://img.shields.io/github/actions/workflow/status/cryptuon/dgbit/test.yml?label=Tests" alt="Tests"></a>
   <a href="https://docs.cryptuon.com/dgbit"><img src="https://img.shields.io/badge/docs-mkdocs-blue" alt="Documentation"></a>
   <a href="https://github.com/cryptuon/dgbit/blob/main/LICENSE"><img src="https://img.shields.io/github/license/cryptuon/dgbit" alt="License"></a>
@@ -30,35 +29,35 @@
 
 ## What dgbit is
 
-**dgbit** is a backtest-to-live algorithmic trading framework for Bybit. It is a Python package and a small multi-service stack (FastAPI, an NNG service bus, and a Vue 3 dashboard) that lets you research a strategy against historical data, run it in simulation, and then execute it live — through one interface, with one exchange modelled precisely rather than abstracted.
+**dgbit** is a Python framework to backtest crypto trading strategies on Bybit data and run them via a REST and WebSocket API. It is a Python package and a small multi-service stack (FastAPI, an NNG service bus, and a Vue 3 dashboard) that lets you research a strategy against historical data, run it in simulation, and work towards executing it live through the same interface.
 
 Use it to:
 
 - **Backtest strategies** on historical Bybit OHLCV before risking real capital
-- **Execute automated trades** on Bybit spot with position tracking and risk controls
+- **Place orders** on Bybit (testnet first) through a V5 adapter; the end-to-end live execution service is still being ported to the V5 API (see [Project status](#project-status))
 - **Build custom strategies** on a pluggable base class — no config DSL to learn
 - **Monitor and drive** the system over a REST API, a WebSocket event stream, and a Vue 3 dashboard
 - **Deploy anywhere** with `pip install` or `docker-compose`
 
-Whether you're a quantitative trader developing new strategies, a developer building trading automation, or a team wiring an autonomous agent to a live venue, dgbit gives you the infrastructure — backtester, strategy interface, execution layer, and event bus — without the multi-exchange overhead.
+Whether you're a quantitative trader developing new strategies, a developer building trading automation, or a team wiring an autonomous agent to a venue, dgbit gives you the building blocks: backtester, strategy interface, exchange adapters, and event bus.
 
 ### Why this matters in 2026
 
-Trading infrastructure is moving from hand-run scripts toward systems that are **operated programmatically — increasingly by agents**. The 2026 wave of agent-driven trading needs the same primitives dgbit already exposes: a strategy that behaves identically in backtest and live, a REST surface for scheduling backtests and placing orders, and a real-time event stream (`job.*`, `trade.*`, `signal.generated`) an autonomous loop can subscribe and react to.
+Trading infrastructure is moving from hand-run scripts toward systems that are **operated programmatically — increasingly by agents**. Agent-driven trading needs the primitives dgbit is built around: one strategy interface for backtest and live (identical behaviour is a goal, tracked in [ROADMAP.md](ROADMAP.md), not yet a tested guarantee), a REST surface for scheduling backtests and placing orders, and a real-time event stream (`job.*`, `trade.*`, `signal.generated`) an autonomous loop can subscribe and react to.
 
-dgbit is not an "AI trading bot" and makes no return claims. It is the honest layer underneath one: a framework whose API, WebSocket events, and plugin strategy model make it straightforward to put a human, a cron job, or an agent in the driver's seat — while the single-exchange scope keeps backtest and live behaviour in agreement. See [ROADMAP.md](ROADMAP.md) for where this is going and the cheapest path to running it in production.
+dgbit is not an "AI trading bot" and makes no return claims. It is the honest layer underneath one: a framework whose API, WebSocket events, and plugin strategy model make it straightforward to put a human, a cron job, or an agent in the driver's seat — with Bybit as the primary venue. See [ROADMAP.md](ROADMAP.md) for where this is going and the cheapest path to running it in production.
 
 ## Key Features
 
 | Feature | Description |
 |---------|-------------|
 | **Multi-Strategy Support** | Wavelet reversal, MA crossover, RSI, Bollinger Bands, and custom strategies |
-| **Comprehensive Backtesting** | In-memory simulation with detailed metrics and interactive Plotly reports |
-| **Real-time Execution** | Live trading on Bybit with position tracking and risk management |
-| **Service Bus Architecture** | Scalable NNG-based messaging for high-frequency operations |
-| **REST API** | Full-featured FastAPI backend with WebSocket support |
+| **Backtesting** | In-memory simulation with summary metrics and interactive Plotly reports |
+| **Live execution** *(in progress)* | Bybit V5 adapter for orders, balances and positions; the execution service, reconciliation and risk limits are still being built |
+| **Service bus** | NNG-based IPC messaging between the API, workers and services |
+| **REST API** | FastAPI backend with WebSocket event stream (no authentication yet; run it on localhost only) |
 | **Web Dashboard** | Vue 3 frontend for monitoring and control |
-| **Docker Ready** | One-command deployment with docker-compose |
+| **Docker** | Dockerfiles and docker-compose for local deployment |
 
 ## Quick Start
 
@@ -68,8 +67,8 @@ dgbit is not an "AI trading bot" and makes no return claims. It is the honest la
 # Install from PyPI
 pip install dgbit
 
-# Or with Docker
-docker pull cryptuon/dgbit
+# Or build the images locally (no prebuilt image is published yet)
+docker compose build
 ```
 
 ### Run Your First Backtest
@@ -79,7 +78,7 @@ from dgbit_core.backtesting import Backtester, BacktestConfig
 from dgbit_core.trading.strategy import WaveletReversalStrategy
 from dgbit_core.data.data_fetcher import BybitDataFetcher
 
-# Fetch historical data
+# Fetch historical data (public endpoint, no API key needed)
 fetcher = BybitDataFetcher()
 data = fetcher.get_kline_data("BTCUSDT", interval="15", limit=1000)
 
@@ -121,10 +120,10 @@ cp dgbit-api/.env.example dgbit-api/.env
 # Edit .env with your Bybit API credentials
 
 # Start all services
-docker-compose up -d
+docker compose up -d
 
 # View logs
-docker-compose logs -f api
+docker compose logs -f api
 ```
 
 ## Architecture
@@ -244,6 +243,24 @@ ws.onmessage = (event) => {
 
 The REST API and this event stream are what make dgbit **drivable by something other than a person**. A scheduler, a CI job, or an autonomous agent can POST a backtest, poll `/api/jobs/{uuid}` for the result, request a signal from `/api/strategies/{name}/signal`, place an order via `/api/execution/orders`, and subscribe to `job.*` / `trade.*` / `signal.generated` events to close the loop — the same surface a human uses from the dashboard. dgbit does not ship an agent; it ships the operable substrate one runs on.
 
+## Project status
+
+What works today, verified by the test suite (`pytest dgbit-api/tests`, offline):
+
+- Backtester, built-in strategies and the strategy registry
+- Bybit V5 market data (klines, tickers, instruments) through pybit 5.x
+- Bybit V5 order/balance/position calls in `dgbit_data.adapters.bybit` (tested against mocked pybit, not against a live account)
+- FastAPI job API and the NNG service bus primitives
+
+In progress or not yet safe for real funds:
+
+- `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter
+- The "risk" step in the execution service is a quantity cap, not real risk management
+- The REST API has no authentication, and CORS allows any origin
+- Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
+
+Use `BYBIT_TESTNET=true` (or Bybit demo trading) until these are closed. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).
+
 ## Configuration
 
 Create a `.env` file with your settings:
@@ -301,11 +318,7 @@ uvicorn dgbit_api.main:app --reload
 
 ## Contributing
 
-Contributions are welcome! Please read our [Contributing Guide](https://docs.cryptuon.com/dgbit/contributing/) for details on:
-
-- Code style and standards
-- Pull request process
-- Development setup
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (exact build, lint and test commands). Open work is on the [roadmap board](https://github.com/orgs/cryptuon/projects/1); issues labelled [`good first issue`](https://github.com/cryptuon/dgbit/labels/good%20first%20issue) and [`agent-ready`](https://github.com/cryptuon/dgbit/labels/agent-ready) are scoped for newcomers and coding agents. Questions go to [Discussions](https://github.com/cryptuon/dgbit/discussions).
 
 ## License
 

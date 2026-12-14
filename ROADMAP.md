@@ -17,7 +17,7 @@ The market direction we are building toward is **agent-operated trading infrastr
 
 | Milestone | Theme | Outcome |
 | --- | --- | --- |
-| **M1 — Framework baseline** *(current)* | Backtest, strategy plugin model, live execution, dashboard | `pip install dgbit`; four built-in strategies; in-memory backtester with Plotly reports; FastAPI + NNG + Vue 3 stack; docker-compose deploy. |
+| **M1 — Framework baseline** *(current)* | Backtest, strategy plugin model, Bybit V5 adapter, dashboard | `pip install dgbit`; four built-in strategies; in-memory backtester with Plotly reports; FastAPI + NNG + Vue 3 stack; docker-compose deploy. Porting the execution service to the V5 API is still open. |
 | **M2 — Production hardening** | Reliability & safety | Exchange reconnect/backoff, order reconciliation, hardened risk filters (max position, stop-outs), structured logs and metrics, secrets handling. See "Cheapest path to production" below. |
 | **M3 — Backtest↔live parity guarantees** | Trust | Shared order/portfolio engine across simulation and live; replay tests that assert identical outcomes on the same data; documented fee/slippage models. |
 | **M4 — Agent-operable surface** | 2026 direction | First-class API ergonomics for programmatic operators: stable job/signal/order contracts, idempotent order submission, richer event payloads, and reference examples for driving dgbit from a scheduler or an autonomous agent. |
@@ -29,7 +29,7 @@ Milestones describe direction and are not dated commitments.
 
 **dgbit is software, not a chain.** There is no token, no gas, no on-chain deployment. "Production" here means two concrete things:
 
-1. **A published, installable package** — the Python package on [PyPI](https://pypi.org/project/dgbit/) (`pip install dgbit`) and the Docker image at `cryptuon/dgbit`.
+1. **A published, installable package** — the Python package on [PyPI](https://pypi.org/project/dgbit/) (`pip install dgbit`) and, once published, a Docker image at `cryptuon/dgbit` (build locally with `docker compose build` until then).
 2. **A self-hosted running instance** — the API, workers, and (optionally) the dashboard executing your strategies against live Bybit.
 
 **The cheapest path is: `pip install dgbit` (or `docker-compose up`) on a single small VPS.** No cluster, no managed database, no message broker to rent — the NNG bus is in-process IPC and the default persistence is SQLite via `aiosqlite`. A 1 vCPU / 1–2 GB instance is enough to run the API, the workers, and a handful of strategies; the dashboard is optional and can be served from the same box. Your recurring cost is that VPS plus a Bybit account.
@@ -49,7 +49,7 @@ If you only want to *research* — backtest strategies, generate signals, build 
 ## Non-goals
 
 - **No return claims, ever.** dgbit is infrastructure. It does not promise, imply, or backtest-market any profit outcome.
-- **Not multi-exchange.** Broad venue coverage is explicitly out of scope; precision on Bybit is the trade we chose. If you need many exchanges, that is an honest reason to look elsewhere (see the comparisons on [dgbit.cryptuon.com](https://dgbit.cryptuon.com/)).
+- **Bybit first.** Bybit is the venue dgbit models precisely. The repository also contains lightly tested Binance, OKX and Coinbase adapters (via ccxt); whether to keep them is an open question in [Discussions](https://github.com/cryptuon/dgbit/discussions). If you need broad multi-exchange coverage today, that is an honest reason to look elsewhere.
 - **Not a bundled agent.** dgbit provides the operable substrate — API, events, parity. Wiring an agent on top is your call and your code.
 
 ---

@@ -87,7 +87,8 @@ All four inherit from `BaseStrategy` and emit a signal in the `[0.0, 1.0]` range
 === "Docker"
 
     ```bash
-    docker pull cryptuon/dgbit
+    # no prebuilt image yet; build from a clone
+    docker compose build
     ```
 
 === "From Source"

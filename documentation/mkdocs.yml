@@ -1,6 +1,6 @@
 site_name: dgbit Documentation
 site_url: https://docs.cryptuon.com/dgbit/
-site_description: Algorithmic trading framework for Bybit - backtest and execute crypto trading strategies
+site_description: Python framework to backtest crypto trading strategies on Bybit data and run them via a REST and WebSocket API.
 site_author: Cryptuon Research
 repo_name: cryptuon/dgbit
 repo_url: https://github.com/cryptuon/dgbit
@@ -128,5 +128,3 @@ extra:
       link: https://github.com/cryptuon/dgbit
     - icon: fontawesome/brands/python
       link: https://pypi.org/project/dgbit/
-    - icon: fontawesome/brands/docker
-      link: https://hub.docker.com/r/cryptuon/dgbit

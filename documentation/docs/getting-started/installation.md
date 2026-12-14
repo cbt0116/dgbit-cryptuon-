@@ -32,16 +32,12 @@ pip install dgbit[docs]
 
 ### Docker
 
-Pull the official Docker image:
+No prebuilt image is published yet. Build the images from a clone of the repository:
 
 ```bash
-docker pull cryptuon/dgbit:latest
-```
-
-Or use a specific version:
-
-```bash
-docker pull cryptuon/dgbit:0.1.0
+git clone https://github.com/cryptuon/dgbit.git
+cd dgbit
+docker compose build
 ```
 
 ### From Source

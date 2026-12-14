@@ -75,9 +75,9 @@ pip install --upgrade dgbit
 Or with Docker:
 
 ```bash
-docker pull cryptuon/dgbit:latest
-docker-compose pull
-docker-compose up -d
+git pull
+docker compose build
+docker compose up -d
 ```
 
 The canonical changelog is [`CHANGELOG.md`](https://github.com/cryptuon/dgbit/blob/main/CHANGELOG.md) at the repo root; the table above is a mirror.
