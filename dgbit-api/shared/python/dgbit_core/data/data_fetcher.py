@@ -4,7 +4,8 @@ from pybit.unified_trading import HTTP
 from datetime import datetime, timedelta
 
 class BybitDataFetcher:
-    def __init__(self, api_key: str, api_secret: str, testnet: bool = False):
+    def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool = False):
+        # Public market data (klines, tickers) needs no API key.
         self.session = HTTP(
             testnet=testnet,
             api_key=api_key,
@@ -31,7 +32,6 @@ class BybitDataFetcher:
         )
         
         df = pd.DataFrame(response["result"]["list"])
-        print(df.columns)
         df.columns = ["timestamp", "open", "high", "low", "close", "volume", "turnover"]
         df = df.astype(float)
         df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms")
