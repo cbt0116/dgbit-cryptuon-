@@ -1,0 +1,43 @@
+# dgbit
+
+> dgbit is a Python framework to backtest crypto trading strategies on Bybit data and run them through a REST and WebSocket API (`pip install dgbit`, Python 3.11+). Strategies are `BaseStrategy` subclasses; `Backtester` simulates them on OHLCV candles. Live execution is experimental and the backtester has known modelling problems (see "Known limits"). Nothing dgbit produces is investment advice.
+
+## Rules for agents using dgbit
+
+- Backtest only. Do not place, modify or cancel orders (`dgbit trade ...`, `/api/execution/*`, `create_order`, `close_position`, the execution service, `RealtimeTrader`), on testnet or mainnet, unless the user asks for that exact action. Before any order, testnet included, show the exchange, testnet or mainnet, symbol, side, type, quantity and price, and wait for explicit confirmation.
+- Never ask for, read, print or write API keys or secrets. Candle data is public and needs no key. Keys, if ever needed, are set by the user in `BYBIT_API_KEY` / `BYBIT_API_SECRET` or `.env`.
+- Import `Backtester`, `BacktestConfig` from `dgbit_core.backtesting.backtester`. Set `bt.strategy` yourself (the default is the wavelet strategy); `bt.run(df)` takes only the data.
+- Quote `total_return` (after fees) with the data source, symbol, interval and period. `win_rate`, `avg_return` and `profit_factor` are before fees. There is no Sharpe ratio.
+- Use public mainnet candles (`BybitDataFetcher`) or a user CSV, not the CLI's testnet data. Use long-only strategies until #22 is fixed.
+- Report every variant you tried, not only the best. A backtest is not a reason to trade.
+
+## Start here
+
+- [Coding agents](https://docs.cryptuon.com/dgbit/guides/coding-agents/): Claude Code / Codex plugin, snippet for other agents, known limits
+- [Strategy skill](https://github.com/cryptuon/dgbit/blob/main/skills/dgbit-strategy/SKILL.md): write and backtest a strategy
+- [Review skill](https://github.com/cryptuon/dgbit/blob/main/skills/dgbit-review/SKILL.md): check a backtest result
+- [README](https://github.com/cryptuon/dgbit/blob/main/README.md): overview and project status
+
+## Reference
+
+- [Custom strategies](https://docs.cryptuon.com/dgbit/guides/custom-strategies/)
+- [Backtesting guide](https://docs.cryptuon.com/dgbit/guides/backtesting/)
+- [Built-in strategies](https://docs.cryptuon.com/dgbit/reference/strategies-ref/): `wavelet_reversal`, `ma_crossover`, `rsi`, `bollinger_bands`
+- [Strategy source](https://github.com/cryptuon/dgbit/blob/main/dgbit-api/shared/python/dgbit_core/trading/strategy.py) and [examples](https://github.com/cryptuon/dgbit/blob/main/dgbit-api/shared/python/dgbit_core/trading/examples.py)
+- [Backtester source](https://github.com/cryptuon/dgbit/blob/main/dgbit-api/shared/python/dgbit_core/backtesting/backtester.py)
+- [REST API](https://docs.cryptuon.com/dgbit/api/rest-api/) and [WebSocket](https://docs.cryptuon.com/dgbit/api/websocket/)
+
+## Known limits
+
+- `Backtester.run` crashes on the first exit on `main` (fix in PR #37): https://github.com/cryptuon/dgbit/pull/37
+- `dgbit backtest run` and `dgbit strategy list/info/signal` are broken: https://github.com/cryptuon/dgbit/issues/19, https://github.com/cryptuon/dgbit/issues/20
+- Backtester modelling problems (100% sizing, optimistic intrabar fills, flat fees, global-peak drawdown, shorts): https://github.com/cryptuon/dgbit/issues/32
+- REST backtest jobs ignore strategy and settings: https://github.com/cryptuon/dgbit/issues/27
+- Live execution uses the pre-V5 pybit API; `BYBIT_TESTNET` is not read; no paper trading yet: https://github.com/cryptuon/dgbit/issues/3, https://github.com/cryptuon/dgbit/issues/26, https://github.com/cryptuon/dgbit/issues/31
+- No MCP server yet (proposed): https://github.com/cryptuon/dgbit/issues/35
+
+## Optional
+
+- [AGENTS.md](https://github.com/cryptuon/dgbit/blob/main/AGENTS.md): for agents changing the dgbit codebase
+- [ROADMAP.md](https://github.com/cryptuon/dgbit/blob/main/ROADMAP.md)
+- [CONTRIBUTING.md](https://github.com/cryptuon/dgbit/blob/main/CONTRIBUTING.md)

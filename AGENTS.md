@@ -71,3 +71,14 @@ UI: `cd dgbit-ui && npm ci && npm run build` (Vue 3 + Vite; there are no UI test
 - All open work is on the roadmap board: https://github.com/orgs/cryptuon/projects/1
 - Comment on the issue to claim it, keep the PR to one issue, and link it with `Fixes #N`.
 - See `CONTRIBUTING.md` for the PR flow.
+
+## Agent plugin (skills for people using dgbit)
+
+`.claude-plugin/`, `skills/` and `commands/` make this repository a Claude Code plugin and its own marketplace; Codex reads the same `.claude-plugin/marketplace.json`. They are for agents *using* dgbit to write and backtest strategies, not for changing dgbit. User docs: `documentation/docs/guides/coding-agents.md`; summary for agents: `llms.txt`.
+
+- `skills/dgbit-strategy/SKILL.md`: write a `BaseStrategy`, load candles without keys, run `Backtester`. `skills/dgbit-review/SKILL.md`: check a result against the backtester's known problems (#32 and its sub-issues).
+- `commands/doctor.md` must stay free of side effects: no network, no files written, no orders, no key values printed. `commands/backtest.md` runs the two skills.
+- The skills name current bugs and their issues (#19 to #24, #27, #31, PR #37). When you fix one of them, update the skills, `llms.txt` and the docs page in the same PR.
+- Safety rules in the skills are not optional: backtest-only by default, explicit user confirmation before any order (testnet included), never handle API keys in prompts or files. Do not weaken them.
+- No `.mcp.json` until a real MCP server exists (#35). When it lands, add `.mcp.json` that runs it and fails with an install hint if it is missing.
+- Check the plugin with `claude plugin validate .` and keep `plugin.json` and `marketplace.json` valid JSON.

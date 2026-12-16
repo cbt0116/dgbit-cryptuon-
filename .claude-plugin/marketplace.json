@@ -1,0 +1,20 @@
+{
+  "name": "dgbit",
+  "description": "The dgbit plugin for Claude Code and Codex, served from the dgbit repository itself.",
+  "owner": {
+    "name": "Cryptuon"
+  },
+  "plugins": [
+    {
+      "name": "dgbit",
+      "source": "./",
+      "description": "Write and backtest dgbit strategies on Bybit candles, and review backtest results. Backtest-only by default; no orders, no exchange keys.",
+      "category": "data-science",
+      "tags": [
+        "trading",
+        "backtesting",
+        "crypto"
+      ]
+    }
+  ]
+}

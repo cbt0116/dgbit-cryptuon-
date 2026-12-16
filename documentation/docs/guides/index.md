@@ -38,6 +38,14 @@ In-depth guides for using dgbit effectively.
 
     [:octicons-arrow-right-24: Custom Strategies](custom-strategies.md)
 
+-   :material-robot:{ .lg .middle } **Coding Agents**
+
+    ---
+
+    Let Claude Code, Codex or another agent write and backtest strategies, backtest-only
+
+    [:octicons-arrow-right-24: Coding Agents](coding-agents.md)
+
 </div>
 
 ## Workflow Overview
