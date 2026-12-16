@@ -73,8 +73,23 @@ docker compose build
 
 ### Run Your First Backtest
 
+From a source checkout with dgbit installed, run the sample offline:
+
+```bash
+cd dgbit-api
+dgbit backtest run --data tests/data/ma.csv --strategy ma_crossover --output out.json
+```
+
+Use a single-symbol CSV with `timestamp,open,high,low,close,volume` and ISO 8601
+timestamps (naive times are treated as UTC). Set `--symbol` to label the trades.
+Omit `--data` to fetch Bybit testnet candles with `--interval` and `--limit`.
+The JSON report includes metrics, trades, the equity curve and configuration.
+An infinite profit factor is written as `null`.
+
+Or use the Python API:
+
 ```python
-from dgbit_core.backtesting import Backtester, BacktestConfig
+from dgbit_core.backtesting.backtester import Backtester, BacktestConfig
 from dgbit_core.trading.strategy import WaveletReversalStrategy
 from dgbit_core.data.data_fetcher import BybitDataFetcher
 

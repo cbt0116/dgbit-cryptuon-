@@ -192,7 +192,8 @@ class Backtester:
         """Close a position and record the trade."""
         exit_price, exit_type = exit_info
 
-        # Calculate returns
+        # return_pct() reads the exit price recorded by close().
+        position.close(exit_price, current_time)
         total_fee = self.config.transaction_fee * 2  # entry and exit
         raw_return = position.return_pct()
         net_return = raw_return - total_fee
@@ -215,9 +216,6 @@ class Backtester:
             exit_type=exit_type,
         )
         self.trades.append(trade)
-
-        # Close position
-        position.close(exit_price, current_time)
 
     def _calculate_metrics(self) -> dict[str, Any]:
         """Calculate performance metrics."""

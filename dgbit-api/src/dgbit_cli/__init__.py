@@ -20,7 +20,7 @@ Examples:
     dgbit service start all
     dgbit data klines BTCUSDT --exchange bybit --interval 1h
     dgbit strategy list
-    dgbit backtest --symbol BTCUSDT --strategy wavelet_reversal
+    dgbit backtest run --symbol BTCUSDT --strategy wavelet_reversal
     dgbit trade order buy BTCUSDT 0.001 --price 50000
 """
 
@@ -378,85 +378,81 @@ def backtest_cmd():
     pass
 
 
+def _backtest_data(data, symbol, interval, limit):
+    import numpy as np
+    import pandas as pd
+
+    if data is not None:
+        df = pd.read_csv(data)
+    else:
+        from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig, Interval
+
+        adapter = AdapterFactory.create_data_adapter(
+            exchange=Exchange.BYBIT, config=ExchangeConfig(testnet=True)
+        )
+        klines = adapter.get_klines(symbol=symbol, interval=Interval(interval), limit=limit)
+        df = pd.DataFrame([k.to_dict() for k in klines.data])
+
+    if df.empty:
+        raise ValueError("No candles found")
+    prices = ["open", "high", "low", "close", "volume"]
+    for column in ["timestamp", *prices]:
+        if column not in df:
+            raise ValueError(f"Missing required column: {column}")
+    df[prices] = df[prices].astype(float)
+    if not np.isfinite(df[prices]).all().all():
+        raise ValueError("OHLCV values must be finite numbers")
+    df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+    if df["timestamp"].isna().any():
+        raise ValueError("Missing candle timestamp")
+    df["symbol"] = symbol
+    return df.sort_values("timestamp", ignore_index=True)
+
+
 @backtest_cmd.command(name="run")
 @click.option("--symbol", "-s", default="BTCUSDT", help="Trading pair")
 @click.option("--interval", "-i", default="1h", type=click.Choice(["1m", "5m", "15m", "30m", "1h", "4h", "1d"]))
 @click.option("--strategy", "-t", default="wavelet_reversal", help="Strategy to use")
-@click.option("--initial-capital", "-c", default=10000.0, type=float)
-@click.option("--limit", "-l", default=1000, type=int)
-@click.option("--output", "-o", type=click.Path(), help="Save results JSON")
-@click.pass_context
-def backtest_run(ctx, symbol, interval, strategy, initial_capital, limit, output):
-    """Run a backtest"""
-    import pandas as pd
-    from dgbit_backtest import BacktestConfig, Backtester
+@click.option("--initial-capital", "-c", default=10000.0, type=click.FloatRange(min=0, min_open=True))
+@click.option("--limit", "-l", default=1000, type=click.IntRange(min=1), help="Bybit candle limit")
+@click.option("--data", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="Read timestamp,open,high,low,close,volume CSV instead of fetching Bybit candles")
+@click.option("--output", "-o", type=click.Path(dir_okay=False), help="Save results JSON")
+def backtest_run(symbol, interval, strategy, initial_capital, limit, data, output):
+    """Run a backtest on local CSV or Bybit testnet candles."""
+    import math
+    from dataclasses import asdict
 
-    from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig, Interval
-
-    click.echo("Running backtest...")
-    click.echo(f"  Symbol: {symbol}")
-    click.echo(f"  Interval: {interval}")
-    click.echo(f"  Strategy: {strategy}")
-    click.echo(f"  Initial Capital: ${initial_capital:,.2f}")
+    from dgbit_core.backtesting.backtester import BacktestConfig, Backtester
+    from dgbit_core.trading import create_strategy
 
     try:
-        # Fetch data
-        click.echo("\nFetching data...")
-        adapter = AdapterFactory.create_data_adapter(
-            exchange=Exchange.BINANCE,
-            config=ExchangeConfig(testnet=True)
-        )
-
-        interval_map = {
-            "1m": Interval.M1, "5m": Interval.M5, "15m": Interval.M15,
-            "30m": Interval.M30, "1h": Interval.H1, "4h": Interval.H4, "1d": Interval.D1
-        }
-
-        klines = adapter.get_klines(
-            symbol=symbol,
-            interval=interval_map[interval],
-            limit=limit
-        )
-
-        df = pd.DataFrame([{
-            "timestamp": k.timestamp,
-            "open": k.open,
-            "high": k.high,
-            "low": k.low,
-            "close": k.close,
-            "volume": k.volume,
-        } for k in klines.data])
-
-        click.echo(f"  Data points: {len(df)}")
-
-        # Run backtest
-        click.echo("\nRunning backtest...")
-        config = BacktestConfig(
-            initial_capital=initial_capital,
-            transaction_fee=0.001,
-        )
-
-        backtester = Backtester(config=config)
-        results = backtester.run(df, strategy_name=strategy)
-
-        # Show results
-        click.echo("\n" + "=" * 60)
-        click.echo("Backtest Results:")
-        click.echo("=" * 60)
-        click.echo(f"  Final Capital: ${results.final_capital:,.2f}")
-        click.echo(f"  Total Return: {results.total_return_pct:.2f}%")
-        click.echo(f"  Win Rate: {results.win_rate:.2f}%")
-        click.echo(f"  Total Trades: {results.total_trades}")
-        click.echo(f"  Max Drawdown: {results.max_drawdown:.2f}%")
-        click.echo(f"  Sharpe Ratio: {results.sharpe_ratio:.2f}")
+        if data and output and data.resolve() == Path(output).resolve():
+            raise ValueError("Choose an output path different from the input CSV")
+        if not math.isfinite(initial_capital):
+            raise ValueError("Initial capital must be finite")
+        backtester = Backtester(BacktestConfig(initial_capital=initial_capital))
+        backtester.strategy = create_strategy(strategy)
+        df = _backtest_data(data, symbol, interval, limit)
+        result = backtester.run(df)
+        metrics = result.metrics
+        click.echo(f"Backtest Results: {strategy} on {symbol} ({len(df)} candles)")
+        click.echo(f"  Final Capital: ${metrics['final_capital']:,.2f}")
+        click.echo(f"  Total Return: {metrics['total_return']:.2%}")
+        click.echo(f"  Win Rate: {metrics['win_rate']:.2%}")
+        click.echo(f"  Total Trades: {metrics['total_trades']}")
+        click.echo(f"  Max Drawdown: {metrics['max_drawdown']:.2%}")
 
         if output:
-            with open(output, "w") as f:
-                json.dump(results.to_dict(), f, indent=2, default=str)
-            click.echo(f"\nResults saved to {output}")
-
-    except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+            report = asdict(result)
+            # A run without losing trades can have an infinite profit factor.
+            if not math.isfinite(metrics["profit_factor"]):
+                report["metrics"]["profit_factor"] = None
+            with click.open_file(output, "w", atomic=True) as f:
+                json.dump(report, f, indent=2, default=str, allow_nan=False)
+            click.echo(f"Results saved to {output}")
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 # =============================================================================
