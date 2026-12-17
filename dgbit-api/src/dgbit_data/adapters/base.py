@@ -9,9 +9,18 @@ Version: 1.0.0
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any, Protocol, runtime_checkable
+
+
+def ms_to_utc(ms: int | float) -> datetime:
+    """Convert Unix milliseconds without consulting the host time zone."""
+    return datetime.fromtimestamp(ms / 1000, tz=UTC)
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 class Interval(Enum):
@@ -205,7 +214,7 @@ class Ticker:
     change_24h: float = 0.0
     high_24h: float = 0.0
     low_24h: float = 0.0
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=utc_now)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
@@ -279,7 +288,7 @@ class OrderBook:
     symbol: str
     bids: list[list[float]]
     asks: list[list[float]]
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=utc_now)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
@@ -318,8 +327,8 @@ class Order:
     filled_qty: float = 0.0
     avg_price: float | None = None
     status: OrderStatus = OrderStatus.PENDING
-    created_at: datetime = field(default_factory=datetime.utcnow)
-    updated_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime = field(default_factory=utc_now)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
@@ -397,7 +406,7 @@ class Trade:
     price: float
     fee: float = 0.0
     fee_currency: str = "USDT"
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=utc_now)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""

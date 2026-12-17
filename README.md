@@ -113,6 +113,14 @@ print(f"Win Rate: {result.metrics['win_rate']:.2%}")
 print(f"Max Drawdown: {result.metrics['max_drawdown']:.2%}")
 ```
 
+Exchange adapters return timezone-aware UTC timestamps. Use aware datetimes when
+comparing candles. `CacheManager.get` treats naive range bounds as UTC and converts
+aware bounds to UTC. Both endpoints are inclusive.
+
+If you have older Parquet files with naive local timestamps, rebuild those caches
+before appending UTC candles: the original time zone cannot be inferred from the
+stored wall times.
+
 ### Start the API Server
 
 ```bash

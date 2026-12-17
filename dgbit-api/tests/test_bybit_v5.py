@@ -7,7 +7,8 @@ would against the real library. No network access or API keys are needed.
 """
 
 import sys
-from datetime import datetime
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -72,6 +73,32 @@ def test_get_klines_uses_v5_params_and_sorts_ascending():
     assert [k.close for k in result.data] == [1.0, 2.0, 3.0]
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires time.tzset")
+def test_get_klines_keeps_both_new_york_fall_back_hours_in_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, session = make_adapter()
+    # Both candles start at 01:00 local time, an hour apart. V5 returns newest first.
+    expected = [datetime(2024, 11, 3, hour, tzinfo=UTC) for hour in (5, 6)]
+    session.get_kline.return_value = {
+        "retCode": 0,
+        "result": {
+            "list": [
+                [str(int(dt.timestamp() * 1000)), "1", "1", "1", "1", "1", "1"]
+                for dt in reversed(expected)
+            ]
+        },
+    }
+    try:
+        with monkeypatch.context() as patch:
+            patch.setenv("TZ", "America/New_York")
+            time.tzset()
+            result = adapter.get_klines("BTCUSDT", Interval.H1)
+    finally:
+        time.tzset()
+
+    assert [k.timestamp for k in result.data] == expected
+    assert all(k.timestamp.tzinfo is UTC for k in result.data)
+
+
 def test_get_symbols_uses_instruments_info_spot_precision():
     adapter, session = make_adapter()
     session.get_instruments_info.return_value = {
@@ -125,6 +152,7 @@ def test_get_tickers_maps_prev_price():
     }
 
     t = adapter.get_tickers()[0]
+    assert t.timestamp.tzinfo is UTC
     assert t.price == 101.0
     assert t.price_24h == 100.0
     assert t.change_24h == pytest.approx(1.0)

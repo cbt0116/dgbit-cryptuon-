@@ -5,7 +5,7 @@ These models provide validated data contracts for all market data
 exchanged between the data service and clients.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -251,7 +251,7 @@ class ServiceRequest(BaseModel):
     command: str = Field(..., description="Command name")
     payload: dict[str, Any] = Field(default_factory=dict, command="Command payload")
     request_id: str = Field(default_factory=lambda: __import__("uuid").uuid4().hex)
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class ServiceResponse(BaseModel):
@@ -261,7 +261,7 @@ class ServiceResponse(BaseModel):
     request_id: str = Field(..., description="Request ID for correlation")
     data: dict[str, Any] | None = Field(None, description="Response data")
     error: str | None = Field(None, description="Error message if failed")
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @classmethod
     def ok(cls, command: str, request_id: str, data: dict[str, Any] = None) -> "ServiceResponse":

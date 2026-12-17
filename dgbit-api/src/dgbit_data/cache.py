@@ -5,7 +5,7 @@ Uses Parquet format for efficient columnar storage and fast queries.
 """
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -83,6 +83,7 @@ class CacheManager:
         # Update metadata
         meta_path = self._get_metadata_path(cache_path)
         file_size = cache_path.stat().st_size
+        last_updated = datetime.now(UTC)
         metadata = {
             "symbol": kline_data.symbol,
             "exchange": kline_data.exchange.value,
@@ -91,7 +92,7 @@ class CacheManager:
             "end_time": kline_data.end_time.isoformat(),
             "record_count": len(df),
             "file_size": file_size,
-            "last_updated": datetime.utcnow().isoformat(),
+            "last_updated": last_updated.isoformat(),
         }
         with open(meta_path, "w") as f:
             json.dump(metadata, f, indent=2)
@@ -107,7 +108,7 @@ class CacheManager:
             record_count=len(df),
             file_path=str(cache_path),
             file_size_bytes=file_size,
-            last_updated=datetime.utcnow(),
+            last_updated=last_updated,
             is_complete=False,
         )
 
@@ -122,6 +123,9 @@ class CacheManager:
     ) -> KlineData | None:
         """
         Retrieve kline data from cache.
+
+        Bounds are inclusive. Naive datetimes are treated as UTC; aware
+        datetimes are converted to UTC before filtering.
 
         Args:
             symbol: Trading pair symbol
@@ -144,10 +148,10 @@ class CacheManager:
             df = pd.read_parquet(cache_path)
 
             # Filter by time range
-            if start_time:
-                df = df[df["timestamp"] >= start_time]
-            if end_time:
-                df = df[df["timestamp"] <= end_time]
+            if start_time is not None:
+                df = df[df["timestamp"] >= pd.to_datetime(start_time, utc=True)]
+            if end_time is not None:
+                df = df[df["timestamp"] <= pd.to_datetime(end_time, utc=True)]
 
             # Apply limit
             if len(df) > limit:

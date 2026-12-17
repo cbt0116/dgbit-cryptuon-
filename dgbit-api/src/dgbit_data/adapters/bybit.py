@@ -37,6 +37,8 @@ from .base import (
     Symbol,
     Ticker,
     Trade,
+    ms_to_utc,
+    utc_now,
 )
 
 
@@ -215,7 +217,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             klines = []
             for k in raw_data:
                 klines.append(Kline(
-                    timestamp=datetime.fromtimestamp(int(k[0]) / 1000),
+                    timestamp=ms_to_utc(int(k[0])),
                     open=float(k[1]),
                     high=float(k[2]),
                     low=float(k[3]),
@@ -320,9 +322,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                     change_24h=float(t.get("price24hPcnt", 0)) * 100,
                     high_24h=float(t.get("highPrice24h", 0)),
                     low_24h=float(t.get("lowPrice24h", 0)),
-                    timestamp=datetime.fromtimestamp(
-                        int(t.get("time", 0)) / 1000
-                    ) if t.get("time") else datetime.utcnow(),
+                    timestamp=ms_to_utc(int(t["time"])) if t.get("time") else utc_now(),
                 ))
 
             return tickers
@@ -341,9 +341,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             change_24h=float(ticker.get("price24hPcnt", 0)) * 100,
             high_24h=float(ticker.get("highPrice24h", 0)),
             low_24h=float(ticker.get("lowPrice24h", 0)),
-            timestamp=datetime.fromtimestamp(
-                int(ticker.get("time", 0)) / 1000
-            ) if ticker.get("time") else datetime.utcnow(),
+            timestamp=ms_to_utc(int(ticker["time"])) if ticker.get("time") else utc_now(),
         )
 
     def get_order_book(
@@ -375,9 +373,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 symbol=symbol.upper(),
                 bids=[[float(b[0]), float(b[1])] for b in orderbook.get("b", [])],
                 asks=[[float(a[0]), float(a[1])] for a in orderbook.get("a", [])],
-                timestamp=datetime.fromtimestamp(
-                    int(orderbook.get("ts", 0)) / 1000
-                ) if orderbook.get("ts") else datetime.utcnow(),
+                timestamp=ms_to_utc(int(orderbook["ts"])) if orderbook.get("ts") else utc_now(),
             )
 
         except Exception as e:
@@ -598,9 +594,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 filled_qty=float(order_data.get("cumExecQty", 0)),
                 avg_price=float(order_data.get("avgPrice", 0)) if order_data.get("avgPrice") else None,
                 status=status_map.get(order_data.get("orderStatus", ""), OrderStatus.PENDING),
-                created_at=datetime.fromtimestamp(
-                    int(order_data.get("createdTime", 0)) / 1000
-                ) if order_data.get("createdTime") else datetime.utcnow(),
+                created_at=ms_to_utc(int(order_data["createdTime"])) if order_data.get("createdTime") else utc_now(),
             )
 
         except Exception as e:
@@ -654,9 +648,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                     quantity=float(o.get("qty", 0)),
                     price=float(o.get("price", 0)) if o.get("price") else None,
                     status=status_map.get(o.get("orderStatus", ""), OrderStatus.PENDING),
-                    created_at=datetime.fromtimestamp(
-                        int(o.get("createdTime", 0)) / 1000
-                    ) if o.get("createdTime") else datetime.utcnow(),
+                    created_at=ms_to_utc(int(o["createdTime"])) if o.get("createdTime") else utc_now(),
                 )
                 for o in response["result"]["list"]
             ]

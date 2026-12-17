@@ -14,7 +14,6 @@ Author: dgbit
 Version: 1.0.0
 """
 
-from datetime import datetime
 
 from loguru import logger
 
@@ -36,6 +35,8 @@ from .base import (
     Symbol,
     Ticker,
     Trade,
+    ms_to_utc,
+    utc_now,
 )
 
 
@@ -220,7 +221,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
 
             klines = [
                 Kline(
-                    timestamp=datetime.fromtimestamp(k[0] / 1000),
+                    timestamp=ms_to_utc(k[0]),
                     open=k[1],
                     high=k[2],
                     low=k[3],
@@ -333,9 +334,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
             change_24h=ticker.get("percentage", 0),
             high_24h=ticker.get("high", 0),
             low_24h=ticker.get("low", 0),
-            timestamp=datetime.fromtimestamp(
-                ticker.get("timestamp", 0) / 1000
-            ) if ticker.get("timestamp") else datetime.utcnow(),
+            timestamp=ms_to_utc(ticker["timestamp"]) if ticker.get("timestamp") else utc_now(),
         )
 
     def get_order_book(
@@ -365,9 +364,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
                 symbol=orderbook.get("symbol", ""),
                 bids=orderbook.get("bids", []),
                 asks=orderbook.get("asks", []),
-                timestamp=datetime.fromtimestamp(
-                    orderbook.get("timestamp", 0) / 1000
-                ) if orderbook.get("timestamp") else datetime.utcnow(),
+                timestamp=ms_to_utc(orderbook["timestamp"]) if orderbook.get("timestamp") else utc_now(),
             )
 
         except Exception as e:
@@ -542,9 +539,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
                 filled_qty=float(order.get("filled", 0)),
                 avg_price=float(order.get("average", 0)) if order.get("average") else None,
                 status=status_map.get(order.get("status", ""), OrderStatus.PENDING),
-                created_at=datetime.fromtimestamp(
-                    order.get("timestamp", 0) / 1000
-                ) if order.get("timestamp") else datetime.utcnow(),
+                created_at=ms_to_utc(order["timestamp"]) if order.get("timestamp") else utc_now(),
             )
 
         except Exception as e:
@@ -589,9 +584,7 @@ class BinanceAdapter(DataAdapter, ExecutionAdapter):
                     quantity=float(o.get("amount", 0)),
                     price=float(o.get("price", 0)) if o.get("price") else None,
                     status=status_map.get(o.get("status", ""), OrderStatus.PENDING),
-                    created_at=datetime.fromtimestamp(
-                        o.get("timestamp", 0) / 1000
-                    ) if o.get("timestamp") else datetime.utcnow(),
+                    created_at=ms_to_utc(o["timestamp"]) if o.get("timestamp") else utc_now(),
                 )
                 for o in orders
             ]
