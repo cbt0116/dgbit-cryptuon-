@@ -269,7 +269,7 @@ def test_bybit_data_fetcher_works_without_keys(monkeypatch):
             ]
         },
     }
-    monkeypatch.setattr(data_fetcher, "HTTP", Mock(return_value=session))
+    monkeypatch.setattr("pybit.unified_trading.HTTP", Mock(return_value=session))
 
     df = data_fetcher.BybitDataFetcher().get_kline_data("BTCUSDT", interval="15")
 

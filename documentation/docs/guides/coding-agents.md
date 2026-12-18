@@ -99,7 +99,9 @@ rules file) in your project. Paste this into it:
   `close_position`) unless I ask for that exact action; before any order, testnet included,
   show the venue, testnet or mainnet, symbol, side, type, size and price and wait for my "yes".
 - Never ask for, read, print or write API keys. Candles are public:
-  `BybitDataFetcher().get_kline_data(symbol, interval="60", lookback_hours=1000)` needs none.
+  `BybitDataFetcher(testnet=False).get_kline_data(symbol, interval="60", lookback_hours=1000)`
+  needs none and explicitly selects mainnet market prices. Fetchers otherwise read
+  `BYBIT_TESTNET` (true when unset, after the #26 fix).
   Do not use `dgbit data klines` for research; it reads testnet prices.
 - Strategies subclass `dgbit_core.trading.BaseStrategy` and implement
   `generate_signal(data) -> float`; register with `strategy_registry.register`. Use long-only

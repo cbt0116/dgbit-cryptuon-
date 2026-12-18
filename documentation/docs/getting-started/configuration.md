@@ -24,13 +24,13 @@ cp dgbit-api/.env.example dgbit-api/.env
 | `DEFAULT_INTERVAL` | `default_interval` | `1` |
 | `BYBIT_API_KEY` | `bybit_api_key` | `""` |
 | `BYBIT_API_SECRET` | `bybit_api_secret` | `""` |
+| `BYBIT_TESTNET` | `bybit_testnet` | `true` |
 
 !!! note "Defaults differ between Settings and docker-compose"
     The default NNG addresses in `Settings` use `dgbit_commands.ipc` / `dgbit_events.ipc`, while `docker-compose.yml` exports `dgbit_cmd.ipc` / `dgbit_evt.ipc`. Set both ends to the same address when wiring custom deployments.
 
 ### Variables read elsewhere
 
-- `BYBIT_TESTNET` is forwarded by `docker-compose.yml` to the API and worker containers, but it is **not** a field on `Settings`. Code that needs testnet mode reads it directly (e.g. `os.getenv('BYBIT_TESTNET')`) or instantiates `BybitDataFetcher(testnet=...)` explicitly.
 - The database URL is **not** environment-configurable. `dgbit_api.db.connection` hardcodes `sqlite://db/dgbit.db`.
 
 ## Example .env File
@@ -80,6 +80,30 @@ BYBIT_TESTNET=true
 ```
 
 Get testnet API keys from [testnet.bybit.com](https://testnet.bybit.com/).
+
+`BYBIT_TESTNET` is read from the process environment or `.env` and defaults to
+`true` when unset. The API worker, direct fetchers, and service defaults use this
+setting. HTTP and WebSocket connections on a fetcher use the same environment.
+Invalid boolean values fail configuration validation.
+
+An explicit `testnet=True` or `testnet=False` argument (or an explicit
+`ExchangeConfig`) overrides the setting. The data and execution service commands
+accept mutually exclusive `--testnet` and `--mainnet` flags, which also override
+the setting. Without a flag, they use `BYBIT_TESTNET`. The existing `dgbit` CLI
+commands explicitly select testnet. Startup logs identify the selected Bybit
+environment; they do not log credentials.
+
+For research on public mainnet prices, select mainnet explicitly without keys:
+
+```python
+from dgbit_core.data.data_fetcher import BybitDataFetcher
+
+fetcher = BybitDataFetcher(testnet=False)
+```
+
+The execution service's remaining pre-V5 trading methods are tracked in
+[#3](https://github.com/cryptuon/dgbit/issues/3); environment selection does not
+resolve those methods.
 
 For production with real funds:
 

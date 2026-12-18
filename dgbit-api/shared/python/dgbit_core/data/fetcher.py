@@ -12,6 +12,8 @@ from typing import Any, Protocol
 import pandas as pd
 from loguru import logger
 
+from dgbit_core.config import resolve_testnet
+
 
 class DataSource(Protocol):
     """Protocol for data sources."""
@@ -43,11 +45,13 @@ class BybitDataSource:
         self,
         api_key: str = "",
         api_secret: str = "",
-        testnet: bool = False,
+        testnet: bool | None = None,
     ):
         from pybit.unified_trading import HTTP
+        self.testnet = resolve_testnet(testnet)
+        logger.info("Bybit data environment: {}", "testnet" if self.testnet else "mainnet")
         self.session = HTTP(
-            testnet=testnet,
+            testnet=self.testnet,
             api_key=api_key,
             api_secret=api_secret,
         )
@@ -108,7 +112,7 @@ class BybitDataSource:
         """Stream real-time klines."""
         from pybit.unified_trading import WebSocket
 
-        ws = WebSocket(testnet=False, channel_type="spot")
+        ws = WebSocket(testnet=self.testnet, channel_type="spot")
 
         def handle_kline(message):
             data = message['data']
@@ -237,7 +241,7 @@ class DataFetcherConfig:
     service_address: str = "ipc:///tmp/dgbit_data.ipc"
     api_key: str = ""
     api_secret: str = ""
-    testnet: bool = False
+    testnet: bool | None = None
     default_symbol: str = "BTCUSDT"
     default_interval: str = "1"
 
@@ -329,7 +333,7 @@ class DataFetcher:
 class BybitDataFetcher(BybitDataSource):
     """Backward-compatible wrapper for BybitDataFetcher."""
 
-    def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool = False):
+    def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool | None = None):
         super().__init__(api_key=api_key, api_secret=api_secret, testnet=testnet)
 
     def get_kline_data(

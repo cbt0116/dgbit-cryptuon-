@@ -31,7 +31,7 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 
 ## 4. What was the data?
 
-- Source and venue: a CSV (whose?), `BybitDataFetcher` (Bybit mainnet spot, public), or the CLI/adapters with `testnet=True` (testnet prices are not market prices; reject those for research).
+- Source and venue: a CSV (whose?), `BybitDataFetcher(testnet=False)` (Bybit mainnet spot, public, no keys), or the CLI/adapters with `testnet=True` (testnet prices are not market prices; reject those for research). After the #26 fix, fetchers default to `BYBIT_TESTNET` (true when unset); verify the resolved environment rather than assuming mainnet.
 - Symbol, interval, first and last timestamp, row count, and how many rows were in the test slice. `BybitDataFetcher` returns at most 1000 candles per call, so a "long" backtest on 1-minute data covers under a day.
 - Gaps or duplicated timestamps, and whether the period is one regime (one trend) only.
 

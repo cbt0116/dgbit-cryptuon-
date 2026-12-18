@@ -1,9 +1,11 @@
 from functools import lru_cache
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+
+from dgbit_core.config import BybitEnvironment
 
 
-class Settings(BaseSettings):
+class Settings(BybitEnvironment):
     """Runtime configuration loaded from environment variables and .env files."""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")

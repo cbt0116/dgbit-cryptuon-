@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 async def run_backtest_worker():
     """Run the backtest worker that processes jobs from the queue."""
     logger.info("Initializing backtest worker...")
+    logger.info("Bybit environment: %s", "testnet" if settings.bybit_testnet else "mainnet")
 
     # Initialize database for job status updates
     await init_db()
@@ -37,6 +38,7 @@ async def run_backtest_worker():
     fetcher = BybitDataFetcher(
         api_key=settings.bybit_api_key,
         api_secret=settings.bybit_api_secret,
+        testnet=settings.bybit_testnet,
     )
     strategy = TradingStrategy()
     backtester = Backtester()

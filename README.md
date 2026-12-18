@@ -94,7 +94,7 @@ from dgbit_core.trading.strategy import WaveletReversalStrategy
 from dgbit_core.data.data_fetcher import BybitDataFetcher
 
 # Fetch historical data (public endpoint, no API key needed)
-fetcher = BybitDataFetcher()
+fetcher = BybitDataFetcher(testnet=False)  # Public mainnet prices, no keys
 data = fetcher.get_kline_data("BTCUSDT", interval="15", limit=1000)
 
 # Configure and run backtest
@@ -281,7 +281,7 @@ In progress or not yet safe for real funds:
 - The REST API has no authentication, and CORS allows any origin
 - Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
 
-Stay on Bybit testnet or demo trading until these are closed. `BYBIT_TESTNET` is not read by the code yet ([#26](https://github.com/cryptuon/dgbit/issues/26)), so do not configure API keys that can trade real funds. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).
+Stay on Bybit testnet until these are closed. `BYBIT_TESTNET` now defaults to `true` and controls the API worker, direct fetchers and service defaults; explicit constructor arguments or service `--testnet`/`--mainnet` flags override it. Do not configure API keys that can trade real funds. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).
 
 **Token:** none. This project has no token, and none is planned.
 
@@ -293,7 +293,7 @@ Create a `.env` file with your settings:
 # Bybit API (required for live trading)
 BYBIT_API_KEY=your_api_key
 BYBIT_API_SECRET=your_api_secret
-BYBIT_TESTNET=true   # documented but not read yet, see #26
+BYBIT_TESTNET=true   # safe default; false selects mainnet
 
 # Application settings
 ENVIRONMENT=development
