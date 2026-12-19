@@ -64,10 +64,10 @@ Columns: `timestamp, open, high, low, close, volume`. Either load a CSV the user
 ```python
 from dgbit_core.data.data_fetcher import BybitDataFetcher
 
-df = BybitDataFetcher(testnet=False).get_kline_data("BTCUSDT", interval="60", lookback_hours=1000)
+df = BybitDataFetcher(testnet=False).get_kline_data("BTCUSDT", interval="60", limit=1000)
 ```
 
-- One request, at most 1000 candles; `interval` is Bybit's string (`"1"`, `"5"`, `"60"`, `"240"`, `"D"`). The `limit` argument is ignored (#27); `lookback_hours * 60` caps the count. Rows come back sorted oldest first with naive UTC timestamps.
+- Use a Bybit interval string (`"1"`, `"5"`, `"60"`, `"240"`, `"D"`). The fetcher honors an explicit `limit` up to 1000 candles per call. Omitting it uses the legacy `lookback_hours * 60` count with the same cap. Rows come back sorted oldest first with naive UTC timestamps.
 - Do not use `dgbit data klines` for research: the CLI builds its adapters with `testnet=True`, and testnet prices are not market prices.
 - Save the candles you used (for example `data/BTCUSDT_60.csv`) so the run can be repeated.
 

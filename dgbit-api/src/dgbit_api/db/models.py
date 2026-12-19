@@ -3,8 +3,11 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from tortoise import fields, models
+
+from dgbit_core.trading import strategy_registry
+from dgbit_data.adapters import BybitAdapter, Interval
 
 
 class JobStatus(str, Enum):
@@ -81,9 +84,26 @@ class JobResponseSchema(BaseModel):
 class BacktestPayloadSchema(BaseModel):
     symbol: str = "BTCUSDT"
     interval: str = "1"
-    limit: int = 1000
-    initial_capital: float = 10000.0
-    transaction_fee: float = 0.001
+    limit: int = Field(default=1000, gt=0)
+    initial_capital: float = Field(default=10000.0, gt=0, allow_inf_nan=False)
+    transaction_fee: float = Field(default=0.001, ge=0, allow_inf_nan=False)
+    strategy: str = "wavelet_reversal"
+    strategy_params: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("strategy")
+    @classmethod
+    def known_strategy(cls, name: str) -> str:
+        if strategy_registry.get(name) is None:
+            raise ValueError(f"Unknown strategy: {name}")
+        return name
+
+    @field_validator("interval")
+    @classmethod
+    def bybit_interval(cls, value: str) -> str:
+        """Accept the dashboard's interval labels alongside native Bybit codes."""
+        if value.isdecimal() or value in {"D", "W", "M"}:
+            return value
+        return BybitAdapter.INTERVAL_MAP[Interval(value)]
 
 
 class BacktestResponseSchema(BaseModel):

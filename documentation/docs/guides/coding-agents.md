@@ -99,7 +99,7 @@ rules file) in your project. Paste this into it:
   `close_position`) unless I ask for that exact action; before any order, testnet included,
   show the venue, testnet or mainnet, symbol, side, type, size and price and wait for my "yes".
 - Never ask for, read, print or write API keys. Candles are public:
-  `BybitDataFetcher(testnet=False).get_kline_data(symbol, interval="60", lookback_hours=1000)`
+  `BybitDataFetcher(testnet=False).get_kline_data(symbol, interval="60", limit=1000)`
   needs none and explicitly selects mainnet market prices. Fetchers otherwise read
   `BYBIT_TESTNET` (true when unset, after the #26 fix).
   Do not use `dgbit data klines` for research; it reads testnet prices.
@@ -121,8 +121,10 @@ These affect what an agent can do today; the skills tell it about each one.
 
 - On `main`, `Backtester.run` crashes on the first exit (fixed in open PR
   [#37](https://github.com/cryptuon/dgbit/pull/37)); `/dgbit:doctor` reports which case you are in.
-- Backtests submitted through the REST API ignore the strategy and most settings
-  ([#27](https://github.com/cryptuon/dgbit/issues/27)).
+- [REST backtest jobs](../api/rest-api.md#schedule-backtest) accept `strategy`,
+  `strategy_params`, `interval`, `limit`, `initial_capital` and `transaction_fee` without
+  API keys. Check the saved settings when reviewing jobs from versions before the
+  [#27 fix](https://github.com/cryptuon/dgbit/issues/27), which ignored these inputs.
 - The backtester's modelling problems (sizing, fills, fees, drawdown, no Sharpe) are collected in
   [#32](https://github.com/cryptuon/dgbit/issues/32).
   Maximum drawdown now uses the running equity peak (the fix for

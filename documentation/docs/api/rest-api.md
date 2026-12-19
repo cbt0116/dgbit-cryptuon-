@@ -40,7 +40,9 @@ GET /api/health
 
 #### Schedule Backtest
 
-Create a new backtest job.
+Run a backtest on public Bybit spot candles. The worker needs no API keys and uses
+the configured Bybit environment (testnet by default). Each job gets a fresh
+strategy and backtester.
 
 ```http
 POST /api/backtests
@@ -55,29 +57,41 @@ Content-Type: application/json
     "interval": "15",
     "limit": 1000,
     "initial_capital": 10000.0,
-    "transaction_fee": 0.001
+    "transaction_fee": 0.001,
+    "strategy": "rsi",
+    "strategy_params": {"period": 14, "oversold": 30}
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `symbol` | string | No | Trading pair (default: BTCUSDT) |
-| `interval` | string | No | Candle interval in minutes (default: 1) |
-| `limit` | integer | No | Number of candles (default: 1000) |
-| `initial_capital` | number | No | Starting capital (default: 10000.0) |
-| `transaction_fee` | number | No | Fee per trade (default: 0.001) |
+| `interval` | string | No | Bybit interval code such as `"60"` or dashboard label such as `"1h"`. Defaults to `"1"`. |
+| `limit` | integer | No | Positive candle count. Defaults to 1000 and is capped at 1000 per request. |
+| `initial_capital` | number | No | Positive starting capital. Defaults to 10000.0. |
+| `transaction_fee` | number | No | Nonnegative fee fraction per side. Defaults to 0.001. |
+| `strategy` | string | No | Registered strategy name. Defaults to `wavelet_reversal`. |
+| `strategy_params` | object | No | Keyword arguments for the strategy constructor. Defaults to `{}`. |
+
+The built-ins are `wavelet_reversal`, `ma_crossover`, `rsi`, and `bollinger_bands`.
+An unknown strategy returns HTTP 422 before the API creates a job. Register any
+custom strategy in both the API and worker processes.
 
 **Response (worker dispatch succeeded):**
 
 ```json
 {
     "job_id": "550e8400-e29b-41d4-a716-446655440000",
-    "status": "running",
-    "message": "Backtest job dispatched"
+    "status": "completed",
+    "message": "Backtest job completed"
 }
 ```
 
-If the NNG dispatch fails, the API still returns 200 with the job's current status and a `warning` field instead of `message`. Inspect the response to determine whether the worker actually picked the job up.
+The API waits for the worker's reply. A worker error returns `status` set to
+`failed` and an `error`. If dispatch fails, the API returns HTTP 200 with the
+job ID and a `warning`. Use `GET /api/jobs/{job_id}` to inspect the saved job.
+Completed results include the request settings, `metrics` and `trades`. An
+infinite profit factor is represented as JSON `null`.
 
 ---
 

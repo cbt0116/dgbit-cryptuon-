@@ -11,7 +11,7 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 
 - On `main` before PR #37, the first exit raises `TypeError` in `Position.return_pct`. If a result exists anyway, ask how: a hand-patched backtester, or a run with zero exits (`total_trades == 0`)?
 - Was `bt.strategy` set? `Backtester()` defaults to `WaveletReversalStrategy` whatever the caller meant. Check `type(bt.strategy).__name__` and `bt.strategy.get_config()`.
-- Results from `POST /api/backtests` or the dashboard ignore the requested interval, capital, fee and strategy: every job is the wavelet strategy on 1-minute candles with default config (#27).
+- For REST or dashboard jobs, compare the saved result's strategy, parameters, interval, limit, starting capital and fee with the intended inputs. Workers before the #27 fix ignored these settings. Treat those older runs as wavelet backtests on one-minute candles with default capital and fees.
 
 ## 2. Is the metric what it says?
 
