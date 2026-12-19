@@ -107,3 +107,68 @@ def test_cache_filters_utc_candles(tmp_path: Path, start: datetime, end: datetim
     assert hit is not None
     assert hit.source == DataSource.CACHE
     assert [k.timestamp for k in hit.data] == list(times[1:3])
+
+
+@pytest.mark.parametrize("interval", ["W", "M"])
+def test_calendar_backfill_uses_one_batch(interval: str) -> None:
+    from unittest.mock import Mock
+
+    from dgbit_data.service import DataService
+
+    service = DataService.__new__(DataService)
+    adapter = Mock()
+    adapter.get_klines.return_value.count = 3
+    service.adapters = {"bybit": adapter}
+    service.cache_manager = Mock()
+    start = datetime(2025, 1, 1, tzinfo=UTC)
+    end = datetime(2025, 3, 1, tzinfo=UTC)
+
+    result = service.handle_backfill({
+        "symbol": "BTCUSDT", "interval": interval, "start_time": start, "end_time": end,
+    })
+
+    assert result["success"], result
+    assert result["data"]["batches"] == 1
+    adapter.get_klines.assert_called_once_with(
+        symbol="BTCUSDT", interval=interval, start_time=start, end_time=end, limit=1000,
+    )
+
+
+def test_backfill_window_respects_calendar_and_inclusive_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dgbit_data import service
+    from dgbit_data.models import Interval
+
+    monkeypatch.setattr(service, "_BATCH_LIMIT", 2)
+    start = datetime(2025, 1, 1, tzinfo=UTC)
+    end = datetime(2025, 4, 1, tzinfo=UTC)
+    assert service._backfill_end(start, end, Interval.MN) == datetime(
+        2025, 2, 28, 23, 59, 59, 999000, tzinfo=UTC,
+    )
+    assert service._backfill_end(start, end, Interval.W1) == datetime(
+        2025, 1, 14, 23, 59, 59, 999000, tzinfo=UTC,
+    )
+    with pytest.raises(ValueError, match="Unsupported"):
+        service._backfill_end(start, end, "bogus")
+
+
+def test_backfill_resumes_at_next_month_without_erasing_first_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from dgbit_data import service
+
+    monkeypatch.setattr(service, "_BATCH_LIMIT", 2)
+    data_service = service.DataService.__new__(service.DataService)
+    adapter = Mock()
+    adapter.get_klines.return_value.count = 2
+    data_service.adapters = {"bybit": adapter}
+    data_service.cache_manager = Mock()
+    result = data_service.handle_backfill({
+        "symbol": "BTCUSDT", "interval": "M", "replace_existing": True,
+        "start_time": "2025-01-01T00:00:00Z", "end_time": "2025-04-01T00:00:00Z",
+    })
+
+    assert result["success"], result
+    assert result["data"]["batches"] == 2
+    assert adapter.get_klines.call_args_list[1].kwargs["start_time"] == datetime(2025, 3, 1, tzinfo=UTC)
+    data_service.cache_manager.delete.assert_called_once()
+    assert data_service.cache_manager.save.call_count == 2
