@@ -14,19 +14,14 @@ import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from pathlib import Path
 from typing import Any
-
-# Add parent to path
-SRC_DIR = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 import pynng
 from loguru import logger
 
 from dgbit_core.config import resolve_testnet
 from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
-from dgbit_services import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
+from dgbit_services.base import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
 
 
 class OrderSide(str, Enum):

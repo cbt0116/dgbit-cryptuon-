@@ -4,15 +4,9 @@ Integration tests for the dgbit Services framework.
 These tests verify the service bus components work correctly together.
 """
 
-import sys
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-
-# Add src to path
-SRC_DIR = Path(__file__).parent.parent / "src"
-sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_services import (
     DataAPIHelper,

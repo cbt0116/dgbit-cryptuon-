@@ -5,14 +5,8 @@ Provides a convenient interface for other services to fetch market data.
 """
 
 import json
-import sys
 from datetime import datetime
-from pathlib import Path
 from typing import Any
-
-# Add parent directories to path
-SRC_DIR = Path(__file__).parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
 from dgbit_data.models import Exchange, Interval, KlineData, ServiceRequest

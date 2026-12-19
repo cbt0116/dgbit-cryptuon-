@@ -6,27 +6,21 @@ method pybit's unified_trading.HTTP does not have raises AttributeError, just as
 would against the real library. No network access or API keys are needed.
 """
 
-import sys
 import time
 from datetime import UTC, datetime
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from pybit.unified_trading import HTTP
 
-SRC_DIR = Path(__file__).parent.parent / "src"
-sys.path.insert(0, str(SRC_DIR))
-
-from pybit.unified_trading import HTTP  # noqa: E402
-
-from dgbit_data.adapters.base import (  # noqa: E402
+from dgbit_data.adapters.base import (
     ExchangeConfig,
     Interval,
     OrderStatus,
     OrderType,
     Side,
 )
-from dgbit_data.adapters.bybit import BybitAdapter, _decimals, _to_ms  # noqa: E402
+from dgbit_data.adapters.bybit import BybitAdapter, _decimals, _to_ms
 
 
 def make_adapter(category: str = "spot") -> tuple[BybitAdapter, Mock]:

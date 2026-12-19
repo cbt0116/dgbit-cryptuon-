@@ -14,17 +14,12 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 from typing import Any
-
-# Add parent to path
-SRC_DIR = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 import pynng
 from loguru import logger
 
-from dgbit_services import (
+from dgbit_services.base import (
     EventType,
     JobMessage,
     JobStatus,
@@ -466,8 +461,6 @@ class JobQueueService(ServiceBase):
 
     async def start(self):
         """Start the job queue service."""
-        from dgbit_services import EventType
-
         self._running = True
 
         # Register in service registry
@@ -498,8 +491,6 @@ class JobQueueService(ServiceBase):
 
     async def handle_command(self, message) -> dict[str, Any]:
         """Handle admin commands."""
-        from dgbit_services import JobStatus
-
         command = message.command
         payload = message.payload
 
