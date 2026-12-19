@@ -80,6 +80,22 @@ There is no built-in async `start()` / `stop()` or `close_position()` helper tod
 
 ## Via the API
 
+### Paper trade events
+
+With the [paper CLI](https://github.com/cryptuon/dgbit/pull/67) and API
+running on the same host, connect to `ws://127.0.0.1:8000/api/ws/paper`.
+The API subscribes to the paper publisher at `tcp://127.0.0.1:15631` for
+the lifetime of the WebSocket. Keep the API on localhost. This endpoint
+has no authentication. No keys are required.
+
+Each message contains `event_type` (`trade.entered` or `trade.exited`),
+`source` (`paper`), the UTC candle `timestamp` and `data` with the symbol,
+position side, base quantity, price, fee, realised capital and exit type.
+For entries the exit type is null. Exits carry `take_profit` or `stop_loss`.
+
+The stream is read-only. It carries simulated fills only and has no
+order commands or history. Check the CLI's JSONL log for missed events.
+
 ### Place Orders
 
 The `OrderRequest` body accepts `symbol`, `side`, `quantity`, `order_type`, and an optional `price`. There is no `stop_loss` or `take_profit` field on this endpoint:
@@ -110,22 +126,11 @@ for pos in positions:
     print(f"{pos['symbol']}: {pos['side']} {pos['quantity']}")
 ```
 
-### Paper trade events
+### WebSocket Events
 
-With the [paper CLI](https://github.com/cryptuon/dgbit/pull/67) and API
-running on the same host, connect to `ws://127.0.0.1:8000/api/ws/paper`.
-The API subscribes to the paper publisher at `tcp://127.0.0.1:15631` for
-the lifetime of the WebSocket. Keep the API on localhost. This endpoint
-has no authentication. No keys are required.
-
-Each message contains `event_type` (`trade.entered` or `trade.exited`),
-`source` (`paper`), the UTC candle `timestamp` and `data` with the symbol,
-position side, base quantity, price, fee, realised capital and exit type.
-For entries the exit type is null. Exits carry `take_profit` or `stop_loss`.
-
-The stream is read-only. It carries simulated fills only and has no
-order commands or history. Check the CLI's JSONL log for missed events.
-Job notifications use separate WebSocket routes.
+See the [WebSocket reference](../api/websocket.md) for the job endpoints
+supported by your version. Backtest status updates do not confirm trades
+or carry trading signals. Check order state separately.
 
 ## Risk Management
 
