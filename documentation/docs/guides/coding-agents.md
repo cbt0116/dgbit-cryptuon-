@@ -129,7 +129,8 @@ These affect what an agent can do today; the skills tell it about each one.
   [#32](https://github.com/cryptuon/dgbit/issues/32), equity includes open PnL,
   drawdown uses running peaks and closed trades include both fees. Check the
   installed revision before comparing old reports. Funding, gap fills and
-  partial fills remain outside this model.
+  partial fills remain outside this model. Earlier equity curves omitted
+  losses inside open trades.
 - There is no paper-trading mode yet ([#31](https://github.com/cryptuon/dgbit/issues/31)).
 
 ## Troubleshooting
