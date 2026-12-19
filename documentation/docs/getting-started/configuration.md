@@ -104,15 +104,26 @@ from dgbit_core.data.data_fetcher import BybitDataFetcher
 fetcher = BybitDataFetcher(testnet=False)
 ```
 
-The execution service's remaining pre-V5 trading methods are tracked in
-[#3](https://github.com/cryptuon/dgbit/issues/3); environment selection does not
-resolve those methods.
+### Bybit execution
 
-For production with real funds:
+The execution service defaults to `simulated`. Selecting `--exchange bybit`
+delegates to the shared V5 adapter inside the execution process. The
+environment flag selects the venue. It does not supply credentials. Keep
+the API on localhost and stay on testnet. Only mocked calls have been tested.
 
-```env
-BYBIT_TESTNET=false
-```
+- `--category spot` is the default. Spot market quantities are in base units.
+  Use balances for holdings. The service rejects spot position closes.
+- `--category linear` enables derivative positions. Queries without a symbol
+  use USDT settlement. Closing orders carry the position index when available
+  and use [reduce-only](https://bybit-exchange.github.io/docs/v5/order/create-order).
+- The service accepts market and limit orders. A submission can be open
+  with zero filled. A [cancellation acknowledgement](https://bybit-exchange.github.io/docs/v5/order/cancel-order)
+  is asynchronous. Use `get_order` to refresh the status and filled quantity.
+  The NNG client can supply the symbol for orders outside the local cache.
+  `get_orders` lists cached snapshots only.
+
+If a submission fails or an order lookup is unavailable, check the exchange
+before retrying. A transport error can leave the outcome unknown.
 
 ## Backtest Configuration
 

@@ -368,6 +368,7 @@ class Position:
     mark_price: float = 0.0
     unrealized_pnl: float = 0.0
     leverage: float = 1.0
+    position_idx: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
@@ -567,6 +568,10 @@ class ExecutionAdapter(Protocol):
     @property
     def exchange(self) -> Exchange:
         """Return exchange enum value."""
+        ...
+
+    def get_balance(self) -> dict[str, float]:
+        """Return the available balance per asset."""
         ...
 
     def create_order(

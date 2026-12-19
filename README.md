@@ -34,7 +34,7 @@
 Use it to:
 
 - **Backtest strategies** on historical Bybit OHLCV before risking real capital
-- **Place orders** on Bybit (testnet first) through a V5 adapter; the end-to-end live execution service is still being ported to the V5 API (see [Project status](#project-status))
+- **Manage Bybit orders** through the V5 adapter. The execution service defaults to simulation. See [Project status](#project-status) before using testnet.
 - **Build custom strategies** on a pluggable base class — no config DSL to learn
 - **Monitor and drive** the system over a REST API, a WebSocket event stream, and a Vue 3 dashboard
 - **Deploy anywhere** with `pip install` or `docker-compose`
@@ -55,7 +55,7 @@ dgbit is not an "AI trading bot" and makes no return claims. It is the honest la
 |---------|-------------|
 | **Multi-Strategy Support** | Wavelet reversal, MA crossover, RSI, Bollinger Bands, and custom strategies |
 | **Backtesting** | In-memory simulation with summary metrics and interactive Plotly reports |
-| **Live execution** *(in progress)* | Bybit V5 adapter for orders, balances and positions; the execution service, reconciliation and risk limits are still being built |
+| **Live execution** *(experimental)* | The execution service uses the Bybit V5 adapter for orders, balances and positions. Reconciliation and risk controls remain incomplete. |
 | **Service bus** | NNG-based IPC messaging between the API, workers and services |
 | **REST API** | FastAPI backend with WebSocket event stream (no authentication yet; run it on localhost only) |
 | **Web Dashboard** | Vue 3 frontend for monitoring and control |
@@ -281,12 +281,12 @@ What works today, verified by the test suite (`pytest dgbit-api/tests`, offline)
 
 - Backtester, built-in strategies and the strategy registry
 - Bybit V5 market data (klines, tickers, instruments) through pybit 5.x
-- Bybit V5 order/balance/position calls in `dgbit_data.adapters.bybit` (tested against mocked pybit, not against a live account)
+- The `dgbit_services` execution service delegates market and limit orders, status queries, cancellations, balances and linear positions to `dgbit_data.adapters.bybit`. Tests use mocked pybit 5.x.
 - FastAPI job API and the NNG service bus primitives
 
 In progress or not yet safe for real funds:
 
-- `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter
+- Live accounts are unverified. A cancellation acknowledgement does not confirm cancellation. Refresh individual orders to check fills and status. The order list is a local cache.
 - The execution service supports [per-order quantity and notional limits](documentation/docs/api/rest-api.md#order-limits). Both are disabled by default and do not track portfolio exposure.
 - The REST API has no authentication, and CORS allows any origin
 - Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue

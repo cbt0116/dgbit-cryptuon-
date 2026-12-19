@@ -54,7 +54,8 @@ def test_testnet_setting_reaches_http(monkeypatch, value, expected, client_kind)
     elif client_kind == 'convenience':
         create_adapter('bybit')._get_session()
     else:
-        asyncio.run(ExecutionAdapter(ExecutionConfig())._get_client())
+        http.return_value.get_wallet_balance.return_value = {"retCode": 0, "result": {"list": []}}
+        asyncio.run(ExecutionAdapter(ExecutionConfig()).get_balance())
 
     http.assert_called_once()
     assert http.call_args.kwargs['testnet'] is expected

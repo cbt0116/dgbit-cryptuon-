@@ -42,7 +42,7 @@ UI: `cd dgbit-ui && npm ci && npm run build` (Vue 3 + Vite; there are no UI test
 - `dgbit-api/src/dgbit_data/`: market data service
   - `adapters/`: exchange adapters. `bybit.py` (pybit 5.x, V5 API) is the primary one; `binance.py`, `okx.py`, `coinbase.py` use ccxt
   - `models.py` (pydantic messages, `KlineData`), `cache.py` (Parquet cache), `service.py` (NNG data service), `client.py`
-- `dgbit-api/src/dgbit_services/`: NNG service bus (`events.py`, `jobs.py`, `strategy.py`, `execution.py`, `orchestrator.py`). `execution.py` still uses the pre-V5 pybit API (see the issues).
+- `dgbit-api/src/dgbit_services/` contains the NNG service bus (`events.py`, `jobs.py`, `strategy.py`, `execution.py`, `orchestrator.py`). The execution service wraps `dgbit_data`'s synchronous Bybit V5 adapter with `asyncio.to_thread`.
 - `dgbit-api/src/dgbit_api/`: FastAPI app (`main.py`, `api/routes.py`), Tortoise ORM models, backtest worker
 - `dgbit-api/src/dgbit_cli/`: the `dgbit` click CLI
 - `dgbit-api/tests/`: pytest suite

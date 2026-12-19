@@ -23,6 +23,7 @@ from loguru import logger
 
 from dgbit_core.config import resolve_testnet
 from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
+from dgbit_data import adapters
 from dgbit_services.base import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
 
 
@@ -106,6 +107,7 @@ class Position:
     leverage: float = 1.0
     created_at: datetime = field(default_factory=datetime.utcnow)
     updated_at: datetime = field(default_factory=datetime.utcnow)
+    position_idx: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -154,6 +156,7 @@ class ExecutionConfig:
     exchange: str = "bybit"
     api_key: str | None = None
     api_secret: str | None = None
+    category: str = field(default="spot", kw_only=True)
     testnet: bool = field(default_factory=resolve_testnet)
     # Retained for constructor compatibility. Only explicit order limits apply.
     default_quantity: float = 0.001
@@ -225,162 +228,123 @@ class ExchangeAdapter:
 
 
 class BybitAdapter(ExchangeAdapter):
-    """Bybit exchange adapter."""
+    """Map the async execution service to the shared synchronous V5 adapter."""
 
     def __init__(self, config: ExecutionConfig):
         self.config = config
-        self._client = None
+        self._adapter: adapters.ExecutionAdapter | None = None
 
     @property
     def name(self) -> str:
         return "bybit"
 
-    async def _get_client(self):
-        """Get or create Bybit client."""
-        if self._client is None:
-            from pybit.unified_trading import HTTP
-            self._client = HTTP(
-                testnet=self.config.testnet,
-                api_key=self.config.api_key,
-                api_secret=self.config.api_secret,
+    def _get_adapter(self) -> adapters.ExecutionAdapter:
+        # The factory is local. The adapter creates its HTTP session on first use.
+        if self._adapter is None:
+            self._adapter = adapters.AdapterFactory.create_execution_adapter(
+                adapters.Exchange.BYBIT,
+                config=adapters.ExchangeConfig(
+                    api_key=self.config.api_key or "",
+                    api_secret=self.config.api_secret or "",
+                    testnet=self.config.testnet,
+                ),
+                category=self.config.category,
             )
-        return self._client
+        return self._adapter
+
+    @staticmethod
+    def _map_order(result: adapters.Order) -> Order:
+        return Order(
+            order_id=result.order_id,
+            symbol=result.symbol,
+            side=OrderSide(result.side.value),
+            order_type=OrderType(result.order_type.value),
+            quantity=result.quantity,
+            price=result.price,
+            status=OrderStatus(result.status.value),
+            filled_qty=result.filled_qty,
+            avg_price=result.avg_price,
+            created_at=result.created_at,
+            updated_at=result.updated_at,
+            error="Bybit rejected the order" if result.status == adapters.OrderStatus.REJECTED else None,
+        )
 
     async def create_order(self, order: Order) -> Order:
-        """Create an order on Bybit."""
-        client = await self._get_client()
-
         try:
-            # Map order to Bybit format
-            action = "Buy" if order.side == OrderSide.BUY else "Sell"
-
-            if order.order_type == OrderType.MARKET:
-                response = client.place_active_order(
-                    symbol=order.symbol.replace("USDT", ""),
-                    side=action,
-                    order_type="Market",
-                    qty=str(order.quantity),
-                    time_in_force="GoodTillCancel",
-                )
-            elif order.order_type == OrderType.LIMIT:
-                response = client.place_active_order(
-                    symbol=order.symbol.replace("USDT", ""),
-                    side=action,
-                    order_type="Limit",
-                    qty=str(order.quantity),
-                    price=str(order.price),
-                    time_in_force="GoodTillCancel",
-                )
+            if order.order_type not in (OrderType.MARKET, OrderType.LIMIT):
+                raise ValueError("Unsupported order type")
+            if not math.isfinite(order.quantity) or order.quantity <= 0:
+                raise ValueError("Invalid order quantity")
+            if order.order_type == OrderType.LIMIT and (
+                order.price is None or not math.isfinite(order.price) or order.price <= 0
+            ):
+                raise ValueError("Invalid limit price")
+            options: dict[str, Any] = {}
+            if order.metadata.get("reduce_only"):
+                options = {"reduce_only": True, "position_idx": order.metadata.get("position_idx")}
+            result = await asyncio.to_thread(
+                self._get_adapter().create_order,
+                symbol=order.symbol,
+                side=adapters.Side(order.side.value),
+                order_type=adapters.OrderType(order.order_type.value),
+                quantity=order.quantity,
+                price=order.price,
+                **options,
+            )
+            if result.status == adapters.OrderStatus.REJECTED or not result.order_id:
+                order.error = "Bybit did not confirm the order. Check its status before retrying."
             else:
-                raise ValueError(f"Unsupported order type: {order.order_type}")
+                return self._map_order(result)
+        except Exception as exc:
+            # pybit exceptions can include request details. Keep them off the bus.
+            logger.error("Bybit order submission failed: {}", type(exc).__name__)
+            order.error = "Bybit order submission failed"
 
-            order.order_id = response["result"]["order_id"]
-            order.status = OrderStatus.OPEN
-
-            logger.info(f"Created order {order.order_id} on Bybit")
-
-        except Exception as e:
-            order.status = OrderStatus.REJECTED
-            order.error = str(e)
-            logger.error(f"Failed to create order: {e}")
-
+        order.status = OrderStatus.REJECTED
         return order
 
     async def cancel_order(self, order_id: str, symbol: str) -> bool:
-        """Cancel an order."""
-        client = await self._get_client()
-
         try:
-            client.cancel_active_order(
-                symbol=symbol.replace("USDT", ""),
-                order_id=order_id,
-            )
-            logger.info(f"Cancelled order {order_id}")
-            return True
-        except Exception as e:
-            logger.error(f"Failed to cancel order {order_id}: {e}")
+            return await asyncio.to_thread(self._get_adapter().cancel_order, order_id, symbol)
+        except Exception as exc:
+            logger.error("Bybit cancellation failed: {}", type(exc).__name__)
             return False
 
     async def get_order(self, order_id: str, symbol: str) -> Order | None:
-        """Get order status."""
-        client = await self._get_client()
-
         try:
-            response = client.get_active_order(
-                symbol=symbol.replace("USDT", ""),
-                order_id=order_id,
-            )
-
-            result = response["result"]
-            if result:
-                order_data = result[0]
-                return Order(
-                    order_id=order_data["order_id"],
-                    symbol=symbol,
-                    side=OrderSide.BUY if order_data["side"] == "Buy" else OrderSide.SELL,
-                    order_type=OrderType(order_data["order_type"].lower()),
-                    quantity=float(order_data["qty"]),
-                    price=float(order_data["price"]) if order_data["price"] else None,
-                    filled_qty=float(order_data["cum_exec_qty"]),
-                    avg_price=float(order_data["avg_price"]) if order_data["avg_price"] else None,
-                    status=self._map_status(order_data["order_status"]),
-                )
-        except Exception as e:
-            logger.error(f"Failed to get order {order_id}: {e}")
-
+            result = await asyncio.to_thread(self._get_adapter().get_order, order_id, symbol)
+            if result and result.order_id == order_id and result.symbol.upper() == symbol.upper():
+                return self._map_order(result)
+        except Exception as exc:
+            logger.error("Bybit order lookup failed: {}", type(exc).__name__)
         return None
 
-    def _map_status(self, status: str) -> OrderStatus:
-        """Map Bybit status to OrderStatus."""
-        status_map = {
-            "Created": OrderStatus.PENDING,
-            "New": OrderStatus.OPEN,
-            "PartiallyFilled": OrderStatus.OPEN,
-            "Filled": OrderStatus.FILLED,
-            "Cancelled": OrderStatus.CANCELLED,
-            "Rejected": OrderStatus.REJECTED,
-        }
-        return status_map.get(status, OrderStatus.PENDING)
-
-    async def get_positions(self, symbol: str = None) -> list[Position]:
-        """Get positions."""
-        client = await self._get_client()
-
-        positions = []
+    async def get_positions(self, symbol: str | None = None) -> list[Position]:
         try:
-            response = client.my_position(
-                symbol=symbol.replace("USDT", "") if symbol else None
-            )
-
-            for pos in response["result"]:
-                if float(pos["size"]) > 0:
-                    side = PositionSide.LONG if pos["side"] == "Buy" else PositionSide.SHORT
-                    positions.append(Position(
-                        symbol=pos["symbol"] + "USDT",
-                        side=side,
-                        quantity=float(pos["size"]),
-                        entry_price=float(pos["entry_price"]),
-                        mark_price=float(pos["mark_price"]),
-                        unrealized_pnl=float(pos["unrealised_pnl"]),
-                        leverage=float(pos["leverage"]),
-                    ))
-        except Exception as e:
-            logger.error(f"Failed to get positions: {e}")
-
-        return positions
+            positions = await asyncio.to_thread(self._get_adapter().get_positions, symbol)
+            return [
+                Position(
+                    symbol=pos.symbol,
+                    side=PositionSide(pos.side.value),
+                    quantity=pos.quantity,
+                    entry_price=pos.entry_price,
+                    mark_price=pos.mark_price,
+                    unrealized_pnl=pos.unrealized_pnl,
+                    leverage=pos.leverage,
+                    position_idx=pos.position_idx,
+                )
+                for pos in positions
+                if not symbol or pos.symbol.upper() == symbol.upper()
+            ]
+        except Exception as exc:
+            logger.error("Bybit position lookup failed: {}", type(exc).__name__)
+            return []
 
     async def get_balance(self) -> dict[str, float]:
-        """Get account balance."""
-        client = await self._get_client()
-
         try:
-            response = client.get_wallet_balance()
-            balance = {}
-            for coin, data in response["result"].items():
-                balance[coin] = float(data["available_balance"])
-            return balance
-        except Exception as e:
-            logger.error(f"Failed to get balance: {e}")
+            return await asyncio.to_thread(self._get_adapter().get_balance)
+        except Exception as exc:
+            logger.error("Bybit balance lookup failed: {}", type(exc).__name__)
             return {}
 
 
@@ -532,6 +496,8 @@ class ExecutionService(ServiceBase):
     def _create_adapter(self) -> ExchangeAdapter:
         """Create exchange adapter."""
         if self._config.exchange == "bybit":
+            if self._config.category not in ("spot", "linear"):
+                raise ValueError("Bybit execution requires spot or linear")
             return BybitAdapter(self._config)
         return SimulatedAdapter(self._config)
 
@@ -601,7 +567,7 @@ class ExecutionService(ServiceBase):
             return await self._cancel_order(payload)
 
         elif command == "get_order":
-            return self._get_order(payload)
+            return await self._get_order(payload)
 
         elif command == "get_orders":
             return self._get_orders(payload)
@@ -663,16 +629,19 @@ class ExecutionService(ServiceBase):
 
             self._orders[order.order_id] = order
 
-            # Publish event
-            from dgbit_services.events import EventBus
-            bus = EventBus()
-            bus.publish_sync(EventType.TRADE_SIGNAL.value, {
-                "type": "order_created",
-                "order_id": order.order_id,
-                "symbol": order.symbol,
-                "side": order.side.value,
-                "quantity": order.quantity,
-            }, source=self.name)
+            # A notification failure must not turn an accepted order into a failed request.
+            try:
+                from dgbit_services.events import EventBus
+                bus = EventBus()
+                bus.publish_sync(EventType.TRADE_SIGNAL.value, {
+                    "type": "order_created",
+                    "order_id": order.order_id,
+                    "symbol": order.symbol,
+                    "side": order.side.value,
+                    "quantity": order.quantity,
+                }, source=self.name)
+            except Exception as exc:
+                logger.error("Order event publication failed: {}", type(exc).__name__)
 
             return {"success": True, "order": order.to_dict()}
 
@@ -688,22 +657,28 @@ class ExecutionService(ServiceBase):
 
             success = await self._adapter.cancel_order(order_id, symbol)
 
-            if order_id in self._orders:
-                self._orders[order_id].status = OrderStatus.CANCELLED
-
+            # V5 acknowledges a cancellation asynchronously. Refresh via get_order.
             return {"success": success, "order_id": order_id}
 
         except Exception as e:
             logger.error(f"Cancel order error: {e}")
             return {"success": False, "error": str(e)}
 
-    def _get_order(self, payload: dict) -> dict[str, Any]:
-        """Get order status."""
+    async def _get_order(self, payload: dict) -> dict[str, Any]:
+        """Use the cached symbol to refresh a single order from the adapter."""
         try:
-            order = self._orders.get(payload["order_id"])
-            if order:
-                return {"success": True, "order": order.to_dict()}
-            return {"success": False, "error": "Order not found"}
+            order_id = payload["order_id"]
+            cached = self._orders.get(order_id)
+            symbol = cached.symbol if cached else payload.get("symbol")
+            if not order_id or not symbol:
+                return {"success": False, "error": "Order not found"}
+            order = await self._adapter.get_order(order_id, symbol)
+            if order is None:
+                return {"success": False, "error": "Order status unavailable"}
+            if cached:
+                order.stop_price = cached.stop_price
+            self._orders[order_id] = order
+            return {"success": True, "order": order.to_dict()}
 
         except Exception as e:
             logger.error(f"Get order error: {e}")
@@ -776,6 +751,8 @@ class ExecutionService(ServiceBase):
         try:
             symbol = payload["symbol"]
             side = PositionSide(payload.get("side", "both"))
+            if self._config.exchange == "bybit" and self._config.category == "spot":
+                return {"success": False, "error": "Spot balances are not derivative positions"}
 
             positions = await self._adapter.get_positions(symbol)
             # Check every closing order before submitting any part of the request.
@@ -786,6 +763,7 @@ class ExecutionService(ServiceBase):
                     order = Order(
                         order_id="",
                         symbol=symbol,
+                        metadata={"reduce_only": True, "position_idx": pos.position_idx},
                         side=OrderSide.SELL if pos.side == PositionSide.LONG else OrderSide.BUY,
                         order_type=OrderType.MARKET,
                         quantity=pos.quantity,
@@ -793,6 +771,9 @@ class ExecutionService(ServiceBase):
                     if error := self._config.order_limit_error(order):
                         return self._rejection(order, error)
                     orders.append(order)
+
+            if self._config.exchange == "bybit" and not orders:
+                return {"success": False, "error": "No matching position available"}
 
             for order in orders:
                 order = await self._adapter.create_order(order)
@@ -852,9 +833,12 @@ class ExecutionClient:
             "symbol": symbol,
         })
 
-    def get_order(self, order_id: str) -> dict:
-        """Get order status."""
-        return self._send("get_order", {"order_id": order_id})
+    def get_order(self, order_id: str, symbol: str | None = None) -> dict:
+        """Get order status. Supply a symbol for orders outside the service cache."""
+        payload = {"order_id": order_id}
+        if symbol:
+            payload["symbol"] = symbol
+        return self._send("get_order", payload)
 
     def get_orders(self, symbol: str = None, status: str = None) -> dict:
         """Get all orders."""
@@ -887,6 +871,7 @@ async def run_execution_service():
     parser = argparse.ArgumentParser(description="dgbit Execution Service")
     parser.add_argument("--address", default="ipc:///tmp/dgbit_execution.ipc")
     parser.add_argument("--exchange", default="simulated")
+    parser.add_argument("--category", choices=("spot", "linear"), default="spot")
     environment = parser.add_mutually_exclusive_group()
     environment.add_argument("--testnet", dest="testnet", action="store_true")
     environment.add_argument("--mainnet", dest="testnet", action="store_false")
@@ -902,6 +887,7 @@ async def run_execution_service():
     service = ExecutionService(
         address=args.address,
         exchange=args.exchange,
+        category=args.category,
         testnet=resolve_testnet(args.testnet),
     )
 

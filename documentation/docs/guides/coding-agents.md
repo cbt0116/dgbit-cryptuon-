@@ -14,7 +14,9 @@ agent follows dgbit's real API and known limits instead of guessing.
     Keep exchange keys out of prompts, chat and files the agent writes. If you trade at all, set
     `BYBIT_API_KEY` and `BYBIT_API_SECRET` yourself in your environment or `.env`, use testnet
     keys, and read the [Live Trading](live-trading.md) status note first: live execution is
-    experimental.
+    experimental. The execution service defaults to simulation. The Bybit V5
+    path has offline tests with mocked pybit. Its presence never authorises
+    an agent to submit an order.
 
 ## What you get
 

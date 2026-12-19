@@ -421,7 +421,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             return balance
 
         except Exception as e:
-            logger.error(f"Failed to fetch balance from Bybit: {e}")
+            logger.error("Failed to fetch balance from Bybit: {}", type(e).__name__)
             return {}
 
     # ==================== Execution Methods ====================
@@ -514,7 +514,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                     status=OrderStatus.OPEN,
                 )
             else:
-                logger.error(f"Bybit order failed: {response.get('retMsg')}")
+                logger.error("Bybit order failed with code {}", response.get("retCode"))
                 return Order(
                     order_id="",
                     symbol=symbol,
@@ -526,7 +526,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 )
 
         except Exception as e:
-            logger.error(f"Failed to create order on Bybit: {e}")
+            logger.error("Failed to create order on Bybit: {}", type(e).__name__)
             return Order(
                 order_id="",
                 symbol=symbol,
@@ -563,7 +563,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             return response.get("retCode", -1) == 0
 
         except Exception as e:
-            logger.error(f"Failed to cancel order on Bybit: {e}")
+            logger.error("Failed to cancel order on Bybit: {}", type(e).__name__)
             return False
 
     def get_order(
@@ -605,6 +605,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 "Created": OrderStatus.PENDING,
                 "New": OrderStatus.OPEN,
                 "PartiallyFilled": OrderStatus.OPEN,
+                "PartiallyFilledCanceled": OrderStatus.CANCELLED,
                 "Filled": OrderStatus.FILLED,
                 "Cancelled": OrderStatus.CANCELLED,
                 "Rejected": OrderStatus.REJECTED,
@@ -627,7 +628,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             )
 
         except Exception as e:
-            logger.error(f"Failed to get order from Bybit: {e}")
+            logger.error("Failed to get order from Bybit: {}", type(e).__name__)
             return None
 
     def get_open_orders(
@@ -706,6 +707,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             params = {"category": self.category}
             if symbol:
                 params["symbol"] = symbol.upper()
+            elif self.category == "linear":
+                params["settleCoin"] = "USDT"
 
             response = session.get_positions(**params)
 
@@ -715,7 +718,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             positions = []
             for pos in response["result"]["list"]:
                 size = float(pos.get("size", 0))
-                if size == 0:
+                if size <= 0 or pos.get("side") not in ("Buy", "Sell"):
                     continue
 
                 side = PositionSide.LONG if pos.get("side", "") == "Buy" else PositionSide.SHORT
@@ -727,13 +730,14 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                     entry_price=float(pos.get("avgPrice", 0)),
                     mark_price=float(pos.get("markPrice", 0)),
                     unrealized_pnl=float(pos.get("unrealisedPnl", 0)),
-                    leverage=float(pos.get("leverage", 1)),
+                    leverage=float(pos.get("leverage") or 1),
+                    position_idx=pos.get("positionIdx"),
                 ))
 
             return positions
 
         except Exception as e:
-            logger.error(f"Failed to get positions from Bybit: {e}")
+            logger.error("Failed to get positions from Bybit: {}", type(e).__name__)
             return []
 
     def close_position(

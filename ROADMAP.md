@@ -17,7 +17,7 @@ The market direction we are building toward is **agent-operated trading infrastr
 
 | Milestone | Theme | Outcome |
 | --- | --- | --- |
-| **M1 — Framework baseline** *(current)* | Backtest, strategy plugin model, Bybit V5 adapter, dashboard | `pip install dgbit`; four built-in strategies; in-memory backtester with Plotly reports; FastAPI + NNG + Vue 3 stack; docker-compose deploy. Porting the execution service to the V5 API is still open. |
+| **M1 — Framework baseline** *(current)* | Backtest, strategy plugin model, Bybit V5 adapter, dashboard | `pip install dgbit`, four built-in strategies, in-memory backtester with Plotly reports, FastAPI + NNG + Vue 3 stack, docker-compose deploy. The execution service uses the V5 adapter with offline test coverage. |
 | **M2 — Production hardening** | Reliability & safety | Exchange reconnect/backoff, order reconciliation, hardened risk filters (max position, stop-outs), structured logs and metrics, secrets handling. See "Cheapest path to production" below. |
 | **M3 — Backtest↔live parity guarantees** | Trust | Shared order/portfolio engine across simulation and live; replay tests that assert identical outcomes on the same data; documented fee/slippage models. |
 | **M4 — Agent-operable surface** | 2026 direction | First-class API ergonomics for programmatic operators: stable job/signal/order contracts, idempotent order submission, richer event payloads, and reference examples for driving dgbit from a scheduler or an autonomous agent. |
