@@ -123,7 +123,8 @@ last 48 hours for exits so both accounts finish flat.
 Trade counts, directions and timestamps must match exactly. Absolute tolerances
 are `1e-7` USDT for fill prices and `1e-8` for return and drawdown as fractions.
 The realised drawdown check samples reference equity at the start and after
-each exit.
+each exit. A separate March replay catches the use of a future peak to measure
+an earlier drawdown.
 
 Two strict expected failures track [issue #32](https://github.com/cryptuon/dgbit/issues/32).
 dgbit records realised capital, so its drawdown misses changes in open positions.

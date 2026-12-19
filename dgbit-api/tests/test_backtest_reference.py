@@ -21,6 +21,7 @@ from dgbit_core.trading.strategy import BaseStrategy, TradeDirection
 FAST, SLOW = 8, 24
 TARGET, STOP = 0.02, 0.01
 CASH = 1_000_000
+ENTRY_CUTOFF = pd.Timestamp("2024-03-30", tz="UTC")
 # Absolute tolerances in USDT and unit fractions. FractionalBacktest rounds
 # each position down to whole satoshis while dgbit compounds the full balance.
 PRICE_TOL = 1e-7
@@ -105,7 +106,7 @@ def run_engines(candles: pd.DataFrame, entry_cutoff: pd.Timestamp):
 @pytest.fixture(scope="module")
 def replay(candles):
     # Reserve the last 48 hours for exits. Both accounts must end flat.
-    return run_engines(candles, pd.Timestamp("2024-03-30", tz="UTC"))
+    return run_engines(candles, ENTRY_CUTOFF)
 
 
 def test_closed_trades_match(replay):
@@ -133,7 +134,13 @@ def test_total_return_matches(replay):
     )
 
 
-def test_realised_drawdown_matches(replay):
+@pytest.mark.parametrize("march_only", [False, True], ids=["full-quarter", "march"])
+def test_realised_drawdown_matches(replay, candles, march_only):
+    # In March the trough precedes a higher peak. Only the shorter replay
+    # distinguishes a running peak from the global-peak bug in #24.
+    if march_only:
+        march = candles.loc[candles.timestamp.dt.month == 3]
+        replay = run_engines(march, ENTRY_CUTOFF)
     result, _, reference = replay
     # Sample the reference at inception and after each close, when no open
     # position contributes unrealised profit or loss to its equity.
