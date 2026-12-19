@@ -66,12 +66,14 @@ def test_backtest_csv_reports_metrics_and_trades(tmp_path):
     metrics = report["metrics"]
     assert report["config"]["initial_capital"] == 2500
     assert metrics["total_trades"] > 0
-    assert metrics["profit_factor"] is None
+    # A 0.2% long target costs slightly more than 0.2% in per-fill fees.
+    assert metrics["profit_factor"] == 0
+    assert metrics["total_fees"] > 0
     assert report["trades"][0]["symbol"] == "ETHUSDT"
     assert any(t["action"] == "exit" for t in report["trades"])
     assert f"Final Capital: ${metrics['final_capital']:,.2f}" in result.output
     assert f"Total Return: {metrics['total_return']:.2%}" in result.output
-    assert "Win Rate: 100.00%" in result.output
+    assert "Win Rate: 0.00%" in result.output
     assert f"Total Trades: {metrics['total_trades']}" in result.output
     assert f"Max Drawdown: {metrics['max_drawdown']:.2%}" in result.output
 

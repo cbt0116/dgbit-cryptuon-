@@ -1,0 +1,18 @@
+{
+  "trades": [
+    {"action": "entry", "side": "long", "price": 100, "quantity": 5, "fee": 0.5, "capital": 999.5},
+    {"action": "exit", "side": "long", "price": 110, "quantity": 5, "fee": 0.275, "capital": 1049.225, "pnl": 49.225, "exit_type": "take_profit"},
+    {"action": "entry", "side": "short", "price": 100, "quantity": 5.246125, "fee": 0.5246125, "capital": 1048.7003875},
+    {"action": "exit", "side": "short", "price": 105, "quantity": 5.246125, "fee": 0.550843125, "capital": 1021.918919375, "pnl": -27.306080625, "exit_type": "stop_loss"}
+  ],
+  "equity": [999.5, 989.5, 1049.225, 1048.7003875, 1021.918919375],
+  "metrics": {
+    "total_trades": 2, "wins": 1, "losses": 1, "win_rate": 0.5,
+    "avg_long_duration": 120, "avg_short_duration": 60, "avg_duration": 90,
+    "total_fees": 1.850455625, "final_capital": 1021.918919375,
+    "total_return": 0.021918919375, "avg_return": 0.0232,
+    "max_drawdown": 0.026025, "profit_factor": 1.8027120287241882,
+    "sharpe_ratio": 0.1455724288216808, "sortino_ratio": 0.388195381065524,
+    "exposure": 0.6, "open_positions": 0, "unrealized_pnl": 0
+  }
+}

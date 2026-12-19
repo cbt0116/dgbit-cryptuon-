@@ -144,7 +144,7 @@ from dgbit_core.backtesting import BacktestConfig
 
 config = BacktestConfig(
     initial_capital=10000.0,    # Starting capital
-    transaction_fee=0.001,      # 0.1% per trade
+    transaction_fee=0.001,      # 0.1% per fill
     train_split=0.7,            # 70% train, 30% test
     report_dir="reports",       # Report output directory
 )
@@ -171,18 +171,22 @@ Results from a backtest run.
 # Performance metrics
 result.metrics['total_trades']      # Number of trades
 result.metrics['win_rate']          # Win rate (0-1)
-result.metrics['total_return']      # Total return percentage
+result.metrics['total_return']      # Net return fraction including open PnL
 result.metrics['max_drawdown']      # Maximum drawdown
-result.metrics['profit_factor']     # Gross profit / gross loss
+result.metrics['profit_factor']     # Positive net PnL / absolute negative net PnL
 result.metrics['avg_return']        # Average return per trade
 result.metrics['avg_duration']      # Average trade duration (minutes)
-result.metrics['final_capital']     # Final capital amount
+result.metrics['final_capital']     # Marked equity at the last close
+result.open_position                # Position still open at the end or None
+result.metrics['sharpe_ratio']      # Per-candle Sharpe
+result.metrics['sortino_ratio']     # Per-candle Sortino
+result.metrics['exposure']          # Fraction of test candles starting with an open position
 
 # Trade list
 for trade in result.trades:
     print(f"{trade.timestamp}: {trade.action} @ {trade.price}")
     if trade.pnl:
-        print(f"  PnL: {trade.pnl:.2f} ({trade.pnl_pct:.2%})")
+        print(f"  PnL: {trade.pnl:.2f} ({trade.pnl_pct:.2f}%)")
 
 # Equity curve
 for point in result.equity_curve:
