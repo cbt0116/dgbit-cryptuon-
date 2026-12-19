@@ -9,6 +9,7 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 
 ## 1. Did it run on the code you think it did?
 
+- Identify paper sessions by `source=paper` in the JSONL log. Report them separately. Paper cash excludes open PnL and simulated fills do not establish live execution quality.
 - On `main` before PR #37, the first exit raises `TypeError` in `Position.return_pct`. If a result exists anyway, ask how: a hand-patched backtester, or a run with zero exits (`total_trades == 0`)?
 - Was `bt.strategy` set? `Backtester()` defaults to `WaveletReversalStrategy` whatever the caller meant. Check `type(bt.strategy).__name__` and `bt.strategy.get_config()`.
 - For REST or dashboard jobs, compare the saved result's strategy, parameters, interval, limit, starting capital and fee with the intended inputs. Workers before the #27 fix ignored these settings. Treat those older runs as wavelet backtests on one-minute candles with default capital and fees.

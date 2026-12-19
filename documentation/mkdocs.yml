@@ -98,6 +98,7 @@ nav:
     - guides/index.md
     - Trading Strategies: guides/strategies.md
     - Backtesting: guides/backtesting.md
+    - Paper Trading: guides/paper-trading.md
     - Live Trading: guides/live-trading.md
     - Custom Strategies: guides/custom-strategies.md
     - Coding Agents: guides/coding-agents.md

@@ -10,7 +10,7 @@ Backtest and execute crypto trading strategies against Bybit markets.
 
 dgbit is an algorithmic trading framework that bundles a strategy framework, an in-memory backtester, a FastAPI service, an NNG-based service bus, and a Vue 3 dashboard. The shipped data fetcher and live trader integrate with Bybit via the `pybit` SDK. Bybit's spot category is the default; the underlying `BybitAdapter` also accepts `linear` (USDT-M perpetuals) and `inverse` categories.
 
-The `dgbit_data.adapters` package additionally contains scaffolding for Binance, Coinbase, and OKX (via `ccxt`), but the runtime data fetcher (`BybitDataFetcher`) and `RealtimeTrader` are Bybit-only today.
+The `dgbit_data.adapters` package also contains scaffolding for Binance, Coinbase and OKX (via `ccxt`). [Paper trading](guides/paper-trading.md) uses public Bybit testnet candles or an offline CSV.
 
 <div class="grid cards" markdown>
 
