@@ -134,7 +134,7 @@ strategy = strategy_registry.create(
 | Wavelet Reversal | `REVERSAL` | `LONG` | Wraps `PricePredictor` |
 | MA Crossover | `MOMENTUM` | `LONG` | Configurable MA type |
 | RSI | `MEAN_REVERSION` | `LONG` | Returns 1 at oversold, 0 at overbought |
-| Bollinger Bands | `BREAKOUT` | `BOTH` | Returns 1 at the lower band, 0 at the upper band |
+| Bollinger Bands | `BREAKOUT` | `LONG` | Returns 1 at the lower band, 0 at the upper band |
 
 ## Combining Strategies
 

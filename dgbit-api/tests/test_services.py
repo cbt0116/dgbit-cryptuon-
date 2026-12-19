@@ -7,6 +7,7 @@ These tests verify the service bus components work correctly together.
 import asyncio
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -18,6 +19,8 @@ from pybit.unified_trading import HTTP
 SRC_DIR = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(SRC_DIR))
 
+from dgbit_data.models import Exchange
+from dgbit_data.service import DataService
 from dgbit_services import (
     DataAPIHelper,
     Event,
@@ -513,6 +516,148 @@ class TestEnums:
         """Test PositionSide enum values."""
         assert PositionSide.LONG.value == "long"
         assert PositionSide.SHORT.value == "short"
+
+
+@pytest.fixture
+def klines_service(tmp_path):
+    service = DataService(cache_dir=str(tmp_path), testnet=True)
+    session = Mock(spec=HTTP)
+    service._get_adapter(Exchange.BYBIT)._session = session
+    # Bybit returns the newest candle first.
+    session.get_kline.return_value = {
+        "result": {"list": [
+            ["1735693200000", "11", "13", "10", "12", "3", "36"],
+            ["1735689600000", "10", "12", "9", "11", "2", "22"],
+        ]},
+    }
+    return service, session
+
+
+class TestGetKlines:
+    def test_hourly_klines_round_trip_through_parquet(self, klines_service, tmp_path):
+        service, session = klines_service
+        payload = {"symbol": "BTCUSDT", "interval": "60"}
+        result = service.handle_get_klines(payload)
+
+        assert result["success"], result
+        data = result["data"]
+        assert data["exchange"] == "bybit"
+        assert data["interval"] == "60"
+        assert data["source"] == "live"
+        assert data["count"] == 2
+        assert [r["close"] for r in data["records"]] == [11.0, 12.0]
+        assert datetime.fromisoformat(data["start_time"]) == datetime(2025, 1, 1, tzinfo=UTC)
+        assert data["end_time"] == data["records"][-1]["timestamp"]
+        assert (tmp_path / "bybit_BTCUSDT_60.parquet").is_file()
+
+        cached = service.handle_get_klines(payload)
+        assert cached == {"success": True, "data": {**data, "source": "cache"}}
+        session.get_kline.assert_called_once_with(
+            category="spot", symbol="BTCUSDT", interval="60", limit=1000,
+        )
+
+    @pytest.mark.parametrize(("alias", "code"), [
+        ("1m", "1"), ("5m", "5"), ("15m", "15"), ("30m", "30"), ("1h", "60"),
+        ("4h", "240"), ("1d", "D"), ("1w", "W"), ("1M", "M"),
+    ])
+    def test_interval_aliases_share_cache_with_native_codes(self, klines_service, alias, code):
+        service, session = klines_service
+        session.get_kline.return_value["result"]["list"].pop()
+        payload = {"symbol": "BTCUSDT", "limit": 1}
+        live = service.handle_get_klines({**payload, "interval": alias})
+        assert live["success"], live
+        assert live["data"]["interval"] == code
+        assert live["data"]["count"] == 1
+        cached = service.handle_get_klines({**payload, "interval": code})
+        assert cached["data"]["source"] == "cache"
+        assert cached["data"]["records"] == live["data"]["records"]
+        session.get_kline.assert_called_once()
+        assert session.get_kline.call_args.kwargs["interval"] == code
+
+    def test_rejects_invalid_interval_before_fetching(self, klines_service):
+        service, session = klines_service
+        result = service.handle_get_klines({"symbol": "BTCUSDT", "interval": "3h"})
+        assert not result["success"]
+        assert "interval" in result["error"]
+        session.get_kline.assert_not_called()
+
+    def test_empty_response_does_not_write_cache(self, klines_service, tmp_path):
+        service, session = klines_service
+        session.get_kline.return_value = {"result": {"list": []}}
+        result = service.handle_get_klines({"symbol": "BTCUSDT", "interval": "60"})
+        assert not result["success"]
+        assert "No candles" in result["error"]
+        assert not list(tmp_path.glob("*.parquet"))
+
+    def test_klines_cache_controls(self, klines_service, tmp_path):
+        service, session = klines_service
+        payload = {"symbol": "BTCUSDT", "interval": "60", "limit": 2}
+        uncached = service.handle_get_klines({**payload, "use_cache": False})
+        assert uncached["success"], uncached
+        assert not list(tmp_path.glob("*.parquet"))
+        assert service.handle_get_klines(payload)["success"]
+        session.get_kline.return_value["result"]["list"][0][4] = "13"
+        refreshed = service.handle_get_klines({**payload, "force_refresh": True})
+        assert refreshed["data"]["source"] == "live"
+        cached = service.handle_get_klines(payload)
+        assert cached["data"]["records"][-1]["close"] == 13.0
+        assert session.get_kline.call_count == 3
+
+    def test_short_cache_does_not_satisfy_larger_request(self, klines_service):
+        service, session = klines_service
+        rows = session.get_kline.return_value["result"]["list"]
+        session.get_kline.side_effect = [
+            {"result": {"list": rows[:1]}},
+            {"result": {"list": rows}},
+        ]
+        payload = {"symbol": "BTCUSDT", "interval": "60"}
+        first = service.handle_get_klines({**payload, "limit": 1})
+        assert first["data"]["count"] == 1
+        larger = service.handle_get_klines({**payload, "limit": 2})
+        assert larger["data"]["count"] == 2
+        assert session.get_kline.call_count == 2
+
+    def test_time_bounds_use_utc_for_both_adapter_and_cache(self, klines_service):
+        service, session = klines_service
+        payload = {
+            "symbol": "BTCUSDT", "interval": "1h",
+            "start_time": "2025-01-01T00:00:00",
+            "end_time": "2025-01-01T09:00:00+08:00",
+        }
+        assert service.handle_get_klines(payload)["success"]
+        cached = service.handle_get_klines(payload)
+        assert cached["data"]["source"] == "cache"
+        assert cached["data"]["count"] == 2
+        session.get_kline.assert_called_once_with(
+            category="spot", symbol="BTCUSDT", interval="60", limit=1000,
+            start=1735689600000, end=1735693200000,
+        )
+
+    def test_rest_klines_through_service(self, klines_service, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from dgbit_api.main import app
+        from dgbit_services import data
+
+        service, session = klines_service
+
+        # Keep both ends of the NNG protocol, replacing only the transport.
+        async def round_trip(address, message, timeout_ms):
+            return service.handle_message(message)
+
+        monkeypatch.setattr(data, "arequest_reply", round_trip)
+        client = TestClient(app)
+        response = client.get("/api/data/klines?interval=1h")
+        assert response.status_code == 200
+        result = response.json()
+        assert result["success"], result
+        assert result["data"]["interval"] == "60"
+        assert result["data"]["records"][0]["turnover"] == 22.0
+        assert client.get("/api/data/klines").json()["data"]["source"] == "cache"
+        assert client.get("/api/data/klines?interval=3h").status_code == 422
+        session.get_kline.assert_called_once_with(
+            category="spot", symbol="BTCUSDT", interval="60", limit=100,
+        )
 
 
 class TestDataAPIHelper:

@@ -123,6 +123,11 @@ class Backtester:
                 else:
                     should_enter, signal_value, direction = result
                     # Convert TradeDirection enum to PositionSide
+                    if should_enter and direction.value == "both":
+                        raise ValueError(
+                            "TradeDirection.BOTH is ambiguous for entry; "
+                            "should_enter must return LONG or SHORT for each entry signal."
+                        )
                     if direction.value == "short":
                         direction = PositionSide.SHORT
                     else:
@@ -139,11 +144,22 @@ class Backtester:
         candle: pd.Series,
         current_time: datetime,
     ) -> tuple | None:
-        """Check if position should be exited. Returns (exit_price, exit_type) if yes."""
-        if candle['high'] >= position.take_profit_price:
-            return position.take_profit_price, 'take_profit'
-        elif candle['low'] <= position.stop_loss_price:
+        """Return (exit_price, exit_type) when an exit level is touched.
+
+        OHLC candles cannot establish which level was reached first. If both
+        levels are touched, conservatively choose stop-loss for either side.
+        """
+        if position.side == PositionSide.SHORT:
+            stop_loss_hit = candle['high'] >= position.stop_loss_price
+            take_profit_hit = candle['low'] <= position.take_profit_price
+        else:
+            stop_loss_hit = candle['low'] <= position.stop_loss_price
+            take_profit_hit = candle['high'] >= position.take_profit_price
+
+        if stop_loss_hit:
             return position.stop_loss_price, 'stop_loss'
+        if take_profit_hit:
+            return position.take_profit_price, 'take_profit'
         return None
 
     def _open_position(
