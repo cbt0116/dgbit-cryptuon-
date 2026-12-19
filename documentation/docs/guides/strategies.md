@@ -8,6 +8,13 @@ The base strategy class (`BaseStrategy`) and `WaveletReversalStrategy` live in `
 
 ### Wavelet Reversal Strategy
 
+!!! note "The default signal is inactive"
+    In the current predictor, 60 closes decomposed with `db1` at level 3
+    produce eight approximation coefficients. The trend check requires ten,
+    so the default strategy cannot enter. Changing the exit levels alone
+    cannot activate it. The [wavelet study](https://github.com/cryptuon/dgbit/tree/main/research/wavelet_edge)
+    documents the check and tests alternative settings against random entries.
+
 Registry name: `wavelet_reversal`. `generate_signal()` delegates to `dgbit_core.models.predictor.PricePredictor`, which performs a Daubechies wavelet decomposition.
 
 ```python

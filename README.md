@@ -188,6 +188,11 @@ docker compose logs -f api
 | **RSI** | Momentum | Relative Strength Index overbought/oversold signals |
 | **Bollinger Bands** | Volatility | Breakout detection using Bollinger Band boundaries |
 
+The default wavelet predictor returns zero because its approximation is shorter
+than the minimum length required by its own signal check. See the
+[reproducible wavelet study](research/wavelet_edge/README.md) for the diagnosis
+and the results for other configurations.
+
 ### Creating Custom Strategies
 
 ```python

@@ -1,0 +1,357 @@
+{
+  "sources": {
+    "BTCUSDT-2023-01": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-01.csv.gz",
+      "sha256": "fc68061f6f73e1b4c78b95372ae23dca7c867debd7fca84e8b808dca8473ebae",
+      "retrieved": "2026-12-19",
+      "trades": 5444778,
+      "minutes": 44637,
+      "parquet_sha256": "1b45b78cb365fce3784609a94ad51d80738fc970dbb46e99e9098cfaffaf7e7b"
+    },
+    "ETHUSDT-2023-01": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-01.csv.gz",
+      "sha256": "23a88deea3fbf3562668d926263180f7c01b30096fb870b5093510496fdaf52f",
+      "retrieved": "2026-12-19",
+      "trades": 3110805,
+      "minutes": 44625,
+      "parquet_sha256": "9366c8fb0e81c175d8cbefa7dd7625c4e684f4f38a55d8194f13c01b3d449982"
+    },
+    "SOLUSDT-2023-01": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-01.csv.gz",
+      "sha256": "09e16222908e5ae05b603effb6d6978359e20aede322ab15ed5deea76f4e7aa6",
+      "retrieved": "2026-12-19",
+      "trades": 1296919,
+      "minutes": 44588,
+      "parquet_sha256": "4c0202f0d7fa685cd0ba9ddf2512a814a76433d10975de44b3cc19dc2a2c40a2"
+    },
+    "BTCUSDT-2023-02": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-02.csv.gz",
+      "sha256": "183d05400ec7ab59d5fd9cb8778a45d401b292e90309611e8665c6bb63f2d45e",
+      "retrieved": "2026-12-19",
+      "trades": 3958287,
+      "minutes": 40320,
+      "parquet_sha256": "ce0762018729eb42e5fb442f352b4767149f87364d606b90760025d5e4d67dee"
+    },
+    "ETHUSDT-2023-02": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-02.csv.gz",
+      "sha256": "373f10dd7822fc9063a8d99f50b2b367679123b1fb1d6f2c9227c50ce8f8171e",
+      "retrieved": "2026-12-19",
+      "trades": 2707878,
+      "minutes": 40320,
+      "parquet_sha256": "716928c07020aa9f1c7b38575a5e0891b68df5896bdc28f745efc16796afc6ce"
+    },
+    "SOLUSDT-2023-02": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-02.csv.gz",
+      "sha256": "59a8f3d3b065762891a120ba064ccb4e5278262bda3884b7b9b20a7a11331d1f",
+      "retrieved": "2026-12-19",
+      "trades": 565776,
+      "minutes": 39826,
+      "parquet_sha256": "622d976749e4f4592468fd45fa72b342ea159e284cbce91b6b6c266fc662a1cd"
+    },
+    "BTCUSDT-2023-03": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-03.csv.gz",
+      "sha256": "f05d095adab794c4271d8ae6c90196a4ca130c755f2f2020a84d6601dc6594a7",
+      "retrieved": "2026-12-19",
+      "trades": 5390009,
+      "minutes": 44640,
+      "parquet_sha256": "9bf72b51bbaabd5a455342221b0372fe1d58dbec50ea3d5e8b3301a393cc545e"
+    },
+    "ETHUSDT-2023-03": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-03.csv.gz",
+      "sha256": "c3db3423258d9e6449d755805be11bb75eabe44b1a0e9537f5b4d7980dd4ebd6",
+      "retrieved": "2026-12-19",
+      "trades": 3748169,
+      "minutes": 44640,
+      "parquet_sha256": "03675ee1114213bc3aab7b24a5f435080968397a633f5e509ddc2595d5a81ef3"
+    },
+    "SOLUSDT-2023-03": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-03.csv.gz",
+      "sha256": "14d22c31737db5e77b9eb7540334f2940e70aff351e1da7c793d70182b0eaf7d",
+      "retrieved": "2026-12-19",
+      "trades": 943809,
+      "minutes": 44343,
+      "parquet_sha256": "5524fc306556aff4e5efb99ffb00b67cfd8e9ea3b9435735b0299fd3067520f1"
+    },
+    "BTCUSDT-2023-04": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-04.csv.gz",
+      "sha256": "772b4c205001ab7a2e4872a9ab58f865ed06010e494f13f207213ed53cb30e33",
+      "retrieved": "2026-12-19",
+      "trades": 3382029,
+      "minutes": 43200,
+      "parquet_sha256": "15d76979217316657b624896cefd2e55df21ea9c7bdc860fc07558d54018b6db"
+    },
+    "ETHUSDT-2023-04": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-04.csv.gz",
+      "sha256": "422db774be434e575bf63441abeae3685d27565226e1bd28eedfdafe750ca26f",
+      "retrieved": "2026-12-19",
+      "trades": 2531213,
+      "minutes": 43200,
+      "parquet_sha256": "ccb0b02b257dfc96cd7eaee66daf70e6fd2fbba32c0c7a019f0c1da8bc739802"
+    },
+    "SOLUSDT-2023-04": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-04.csv.gz",
+      "sha256": "2e4e4d16aab35c9954219a87a7160fd5545183241b7844c31b908c406bfbace6",
+      "retrieved": "2026-12-19",
+      "trades": 744848,
+      "minutes": 42757,
+      "parquet_sha256": "a789484ccd1b1382c473e4f6078c2dab23f16f6c9845bae7d16e0a7aabd46a85"
+    },
+    "BTCUSDT-2023-05": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-05.csv.gz",
+      "sha256": "78bf92a1f2db837a2a0868c42bd378418c4772ec91557085ddc126afc74d364b",
+      "retrieved": "2026-12-19",
+      "trades": 3424712,
+      "minutes": 44640,
+      "parquet_sha256": "27fd23263e9a5437936b73762b860984ebdfc9662aed62bed11c4915dfe66160"
+    },
+    "ETHUSDT-2023-05": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-05.csv.gz",
+      "sha256": "36dd40ed68a7ad7377772cac68fc597c4569a8374399a43ba5c9975c9f1cd0cb",
+      "retrieved": "2026-12-19",
+      "trades": 2299534,
+      "minutes": 44637,
+      "parquet_sha256": "a205df93186af7535fb3f3727ce8ce2abc19a640b22002e9080b00290532fbbd"
+    },
+    "SOLUSDT-2023-05": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-05.csv.gz",
+      "sha256": "96fd313c6f4830b335a6ccf0587da266044c12b449184d52197ab2bebd690341",
+      "retrieved": "2026-12-19",
+      "trades": 612060,
+      "minutes": 43862,
+      "parquet_sha256": "f10102acbe8b4ab21486482a46a17403f1d708cb39bbf4a63cfd231941bee041"
+    },
+    "BTCUSDT-2023-06": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-06.csv.gz",
+      "sha256": "e2ab076fb31e45d75b5750d583448282f784890620c07b234b1209eb2cd3f4a7",
+      "retrieved": "2026-12-19",
+      "trades": 4627912,
+      "minutes": 43194,
+      "parquet_sha256": "fa3000ea82818de24109ed136ef0722f9262f5a8b6c7868ec72b136ab8dbbafd"
+    },
+    "ETHUSDT-2023-06": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-06.csv.gz",
+      "sha256": "dd9b7d3074d5c644c1d4214c667b7ea91cf9094d1164d93d296394b9680fd25c",
+      "retrieved": "2026-12-19",
+      "trades": 2281456,
+      "minutes": 43169,
+      "parquet_sha256": "9e972266a9b934d5ee306bcbf4381da6c2117c2330e04f220bc09f53a638e4eb"
+    },
+    "SOLUSDT-2023-06": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-06.csv.gz",
+      "sha256": "bc6ea72360fcebcaa6bd28eb55b8af67e89cd083d89bbe4254cc8e9454eb6866",
+      "retrieved": "2026-12-19",
+      "trades": 786121,
+      "minutes": 42681,
+      "parquet_sha256": "3109f028779d910aec1113f8538787668204a7a6839e4d2dd0d79f3e4bd61556"
+    },
+    "BTCUSDT-2023-07": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-07.csv.gz",
+      "sha256": "b8deede75556694547de1f393c02e005391a2ed512a2cf8333de1acd2d5a0c39",
+      "retrieved": "2026-12-19",
+      "trades": 2866823,
+      "minutes": 44628,
+      "parquet_sha256": "09e9dbf14b4d30072ebeb5053fdd519d6c70b0e0e4f43025565d319a1164f39f"
+    },
+    "ETHUSDT-2023-07": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-07.csv.gz",
+      "sha256": "91fc0d8877d616d2147e3239737b0fce31ed8e0bdf8b69e549a0cba57f673364",
+      "retrieved": "2026-12-19",
+      "trades": 1651113,
+      "minutes": 44621,
+      "parquet_sha256": "185ca37a922d2bba3c5564ea63b091e10c5d2c5a9f11fe83cf575991ce94ac37"
+    },
+    "SOLUSDT-2023-07": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-07.csv.gz",
+      "sha256": "66b9593da0be0f56090f32aa2436c298c88dd4e26ecf13c0f01e0d39afc58771",
+      "retrieved": "2026-12-19",
+      "trades": 1308147,
+      "minutes": 44460,
+      "parquet_sha256": "12f9ac4ae405f768c9aa0f89e0ef334811d10a8db3049337bc6d3dc8cbe38108"
+    },
+    "BTCUSDT-2023-08": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-08.csv.gz",
+      "sha256": "f323a5d86ef53f5da6bd5a09018f1e5ed73f1ba85888bb4c20e9d92ef0a4d34d",
+      "retrieved": "2026-12-19",
+      "trades": 3191617,
+      "minutes": 44640,
+      "parquet_sha256": "4f110fe637bd705f505a609f1df3decbf40214194ef6a54eb449a890b67b567e"
+    },
+    "ETHUSDT-2023-08": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-08.csv.gz",
+      "sha256": "529302e06740399e9cd95e57048f399df70b11c665d7df1cd1af5b0da867bd5d",
+      "retrieved": "2026-12-19",
+      "trades": 1891592,
+      "minutes": 44624,
+      "parquet_sha256": "1a73aa9eb453cd807cd509dd547e685071d6bf0034f00211b6af21eb41f0aca3"
+    },
+    "SOLUSDT-2023-08": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-08.csv.gz",
+      "sha256": "f917938e7a7f69d17fe8e91839bd256c26d8dcc801d5d9ac673702fddce34d39",
+      "retrieved": "2026-12-19",
+      "trades": 771836,
+      "minutes": 44150,
+      "parquet_sha256": "aa01cb36894168472e52e7f9057d2e878e51597675143645b70645faff1851fc"
+    },
+    "BTCUSDT-2023-09": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-09.csv.gz",
+      "sha256": "292cdf445a00fcc6cf57ffb0874f4a7e4585f30396f68b07bb83426fc1ee3995",
+      "retrieved": "2026-12-19",
+      "trades": 3412783,
+      "minutes": 43200,
+      "parquet_sha256": "849c95572cf7d7aee0f8336ae3fdbbb3dd8aa77e00c62db24a470114431b9962"
+    },
+    "ETHUSDT-2023-09": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-09.csv.gz",
+      "sha256": "efd24ab058dfc6661a9ed752d1ff97ee34f44cccb24a471f61959ad93e286864",
+      "retrieved": "2026-12-19",
+      "trades": 2099240,
+      "minutes": 43189,
+      "parquet_sha256": "829e98fe996649609687f10466c021fcbe73fce5b0362c4d8448865cb42b9302"
+    },
+    "SOLUSDT-2023-09": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-09.csv.gz",
+      "sha256": "f4beb6375c86d35fa4776a0a406ec268ab8b4bf66b5956028369ebd8d732c288",
+      "retrieved": "2026-12-19",
+      "trades": 644193,
+      "minutes": 42671,
+      "parquet_sha256": "0b7ece9624e8ad15b8e82407b2293334659028cdd27cbce9738cea357c90802d"
+    },
+    "BTCUSDT-2023-10": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-10.csv.gz",
+      "sha256": "f7d6a0ff8fc8fc5d6adce3122bc36124a6f69892cf407fdc01c5b5bde8d0dd59",
+      "retrieved": "2026-12-19",
+      "trades": 6995941,
+      "minutes": 44640,
+      "parquet_sha256": "96fa694fe875b2758e51f738aa96126d55e4347c987fc0e0b7fdababa4c8c227"
+    },
+    "ETHUSDT-2023-10": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-10.csv.gz",
+      "sha256": "1c63369d397e32c21a33759906b51e5c0fc33032afcbc9fe7ecec4be872b07a9",
+      "retrieved": "2026-12-19",
+      "trades": 4952668,
+      "minutes": 44640,
+      "parquet_sha256": "874cb120fc42a530833f696bea8392c86893d08e1d8ad52ba6d42e84a2a595b1"
+    },
+    "SOLUSDT-2023-10": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-10.csv.gz",
+      "sha256": "8ee2023ca9bc359d87eea4a8260275fbcb77f645d2c2104f6b9f6635f4282581",
+      "retrieved": "2026-12-19",
+      "trades": 1437936,
+      "minutes": 44380,
+      "parquet_sha256": "89a95af58db1ca408f9344ee3c5acdd6b51d5d5f1bf84b184d2559fd34a8e99a"
+    },
+    "BTCUSDT-2023-11": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-11.csv.gz",
+      "sha256": "d33e35693be53886ce58a9ddca30b838495463e99b0a181c99b137127184c1b1",
+      "retrieved": "2026-12-19",
+      "trades": 7107631,
+      "minutes": 43200,
+      "parquet_sha256": "e1f02ffb58e85495c1647b79d741f60beef7515dda51977adc4619740d10a1dd"
+    },
+    "ETHUSDT-2023-11": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-11.csv.gz",
+      "sha256": "4b68c3706708dd262ca77859370d4366683d8c758a0f48eae7017bda7b77f099",
+      "retrieved": "2026-12-19",
+      "trades": 7023354,
+      "minutes": 43200,
+      "parquet_sha256": "5a6b395541d9b11f36b58afcb67115a7901ecc1fcbf0bcff53e8ad3b9a6874c9"
+    },
+    "SOLUSDT-2023-11": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-11.csv.gz",
+      "sha256": "9ea26243dc46fb2dc122102b2d2058ad36fa2b4f54f87ee4b317ec801ff6bfdd",
+      "retrieved": "2026-12-19",
+      "trades": 4579261,
+      "minutes": 43199,
+      "parquet_sha256": "ad74a088aeabda73451d0bbe0380d26a188b2e938b5597e4084ef1583e3ab905"
+    },
+    "BTCUSDT-2023-12": {
+      "url": "https://public.bybit.com/spot/BTCUSDT/BTCUSDT-2023-12.csv.gz",
+      "sha256": "b1b4bb6a2405201b24645de379fa79c67a2d89b53140c8525dc975b906e6311e",
+      "retrieved": "2026-12-19",
+      "trades": 6768289,
+      "minutes": 44640,
+      "parquet_sha256": "66fc4f844ba50421815017ca953992e58c8a87ab1d967633dad9df6328a3ffb7"
+    },
+    "ETHUSDT-2023-12": {
+      "url": "https://public.bybit.com/spot/ETHUSDT/ETHUSDT-2023-12.csv.gz",
+      "sha256": "9f6652fe8d1772396dacd9bc38a2e5623a973815637c1e378f184375cde3605f",
+      "retrieved": "2026-12-19",
+      "trades": 5315565,
+      "minutes": 44640,
+      "parquet_sha256": "0b9c99e57d2cbcef9a9c3991bc0d28f133f37c38c9181060fd1cacf053b4ef3b"
+    },
+    "SOLUSDT-2023-12": {
+      "url": "https://public.bybit.com/spot/SOLUSDT/SOLUSDT-2023-12.csv.gz",
+      "sha256": "419159f45df61d5d4dba9825a545b17ab18797aa9f0a82153778c4a18226f012",
+      "retrieved": "2026-12-19",
+      "trades": 6597460,
+      "minutes": 44640,
+      "parquet_sha256": "526f5993f80f59dad36d5af23822a698beef22b3d82b0365a50e9f73f5ee36c4"
+    }
+  },
+  "series": {
+    "BTCUSDT-1m": {
+      "rows": 525579,
+      "empty_bins": 21,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:59:00+00:00",
+      "sha256": "45d29db1a52f6a76f50d354d1774eea01c7b23761d5489ef73aa9d85c262b9a3"
+    },
+    "BTCUSDT-15m": {
+      "rows": 35040,
+      "empty_bins": 0,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:45:00+00:00",
+      "sha256": "24b6e2d92b53d91b7e20a2b109d380c073d2b34e2bb6219146dce60218ee6bcf"
+    },
+    "BTCUSDT-60m": {
+      "rows": 8760,
+      "empty_bins": 0,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:00:00+00:00",
+      "sha256": "dc9c82b7be345984cc3df47623d6a6cd4ad88aea0f3288e5556a938000e77583"
+    },
+    "ETHUSDT-1m": {
+      "rows": 525505,
+      "empty_bins": 95,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:59:00+00:00",
+      "sha256": "dcf9d822416c723896800da77e2c6fa011c11195eed7481009db6e0f9bdf5a3b"
+    },
+    "ETHUSDT-15m": {
+      "rows": 35040,
+      "empty_bins": 0,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:45:00+00:00",
+      "sha256": "63a47f8f99189683fc1f89c9786092fea0cd8874d3172d3eafef1ac7fc9e9f4d"
+    },
+    "ETHUSDT-60m": {
+      "rows": 8760,
+      "empty_bins": 0,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:00:00+00:00",
+      "sha256": "083c98c14919410ea2817ab7e7b0a39e68bb5206d9871a0c0e59203e0a0791c6"
+    },
+    "SOLUSDT-1m": {
+      "rows": 521557,
+      "empty_bins": 4043,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:59:00+00:00",
+      "sha256": "5b877ed6371be8de69cca7d8edc0a076b056e69c6de14687213f6c43d4afa855"
+    },
+    "SOLUSDT-15m": {
+      "rows": 35040,
+      "empty_bins": 0,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:45:00+00:00",
+      "sha256": "9daef14ea31436756b1f5a69b28c51e7d7f296543c9b6c81c4bc7e537f8ce567"
+    },
+    "SOLUSDT-60m": {
+      "rows": 8760,
+      "empty_bins": 0,
+      "first": "2023-01-01T00:00:00+00:00",
+      "last": "2023-12-31T23:00:00+00:00",
+      "sha256": "30514ed3d4514297900e37ab8ca2eff17652ecb720d6bab9f46cbdf3e96e4697"
+    }
+  }
+}
