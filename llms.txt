@@ -34,8 +34,9 @@
 - Backtester modelling problems (100% sizing, exact-level fills without slippage, flat fees, realised-capital-only drawdown): https://github.com/cryptuon/dgbit/issues/32
 - Maximum drawdown uses the running equity peak; versions before the #24 fix used the global peak: https://github.com/cryptuon/dgbit/issues/24
 - `POST /api/backtests` uses public candles and accepts `strategy`, `strategy_params`, `interval`, `limit`, `initial_capital` and `transaction_fee`. Each request fetches at most 1000 candles. Older versions ignored job settings (https://github.com/cryptuon/dgbit/issues/27).
-- Live execution still has pre-V5 trading methods; BYBIT_TESTNET now defaults to true and is read by API settings, fetchers and service defaults, with explicit argument/flag overrides; no paper trading yet: https://github.com/cryptuon/dgbit/issues/3, https://github.com/cryptuon/dgbit/issues/26, https://github.com/cryptuon/dgbit/issues/31
-- [Read-only MCP server](https://docs.cryptuon.com/dgbit/guides/mcp/). Install `dgbit[mcp]` and run `dgbit-mcp` over stdio for local strategy discovery, cache status and cached-only backtests.
+- [Live execution](https://github.com/cryptuon/dgbit/issues/3) still uses pre-V5 methods. [BYBIT_TESTNET](https://github.com/cryptuon/dgbit/issues/26) defaults to true unless explicitly overridden. Keep backtests as the default. Every exchange order requires explicit confirmation, even on testnet.
+- Check `dgbit paper --help` for [paper trading](https://github.com/cryptuon/dgbit/issues/31) support. When available, `dgbit paper run` simulates local fills from a CSV or public testnet candles. Only start a session on explicit request. A paper session never authorises exchange orders.
+- For versions with [read-only MCP support](https://github.com/cryptuon/dgbit/issues/35), install `dgbit[mcp]` and run `dgbit-mcp` over stdio for strategy discovery, cache status and cached-only backtests.
 
 ## Optional
 
