@@ -46,6 +46,14 @@ In-depth guides for using dgbit effectively.
 
     [:octicons-arrow-right-24: Coding Agents](coding-agents.md)
 
+-   :material-wrench:{ .lg .middle } **Troubleshooting**
+
+    ---
+
+    Diagnose Bybit errors, pending backtests and local socket problems.
+
+    [:octicons-arrow-right-24: Troubleshooting](troubleshooting.md)
+
 </div>
 
 ## Workflow Overview

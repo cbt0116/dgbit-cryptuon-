@@ -73,6 +73,9 @@ docker compose build
 
 ### Run Your First Backtest
 
+For an offline Python walkthrough, start with the [runnable examples](examples/README.md).
+The first script reads the bundled BTCUSDT candles and writes interactive charts to `reports/`.
+
 From a source checkout with dgbit installed, run the sample offline:
 
 ```bash
@@ -320,6 +323,7 @@ Comprehensive documentation is available at **[docs.cryptuon.com/dgbit](https://
 - [Quick Start Tutorial](https://docs.cryptuon.com/dgbit/getting-started/quickstart/)
 - [Strategy Development](https://docs.cryptuon.com/dgbit/guides/strategies/)
 - [Backtesting Guide](https://docs.cryptuon.com/dgbit/guides/backtesting/)
+- [Troubleshooting](documentation/docs/guides/troubleshooting.md)
 - [API Reference](https://docs.cryptuon.com/dgbit/api/rest-api/)
 - [Docker Deployment](https://docs.cryptuon.com/dgbit/deployment/docker/)
 
