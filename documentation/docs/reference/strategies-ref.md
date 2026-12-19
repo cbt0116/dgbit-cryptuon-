@@ -88,7 +88,7 @@ So higher values mean "oversold / buy candidate", the same convention as the oth
 - Registry name: `bollinger_bands`
 - Class: `BollingerBandStrategy`
 - `metadata.signal_type`: `SignalType.BREAKOUT`
-- `metadata.default_direction`: `TradeDirection.BOTH`
+- `metadata.default_direction`: `TradeDirection.LONG`
 
 ### Constructor
 
@@ -108,7 +108,7 @@ The keyword is `std_dev`, not `num_std`. There is **no** `mode` parameter; the s
 2. Upper band = middle + `std_dev * std`, lower band = middle - `std_dev * std`.
 3. Position = clamp(`(close - lower) / (upper - lower)`, 0.0, 1.0); signal = `1.0 - position`, so the lower band (oversold) gives `1.0` and the upper band gives `0.0`. Equal upper/lower bands return `0.5`.
 
-`default_direction` is `BOTH`, which the backtester currently treats as long (#22), so the strategy buys near the lower band and does not short the upper band.
+The strategy opens a long position when the signal exceeds `min_signal_threshold`.
 
 ## Registry helpers
 

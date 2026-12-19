@@ -2,11 +2,13 @@
 
 import pytest
 
+from dgbit_core.backtesting.backtester import BacktestConfig, Backtester
 from dgbit_core.trading.examples import (
     BollingerBandStrategy,
     MACrossoverStrategy,
     RSIStrategy,
 )
+from dgbit_core.trading.position import PositionSide
 from dgbit_core.trading.strategy import (
     BaseStrategy,
     SignalType,
@@ -282,7 +284,19 @@ class TestSignalDirection:
         should_enter, signal, direction = strategy.should_enter(_closes_frame(closes))
         assert bool(should_enter) is True
         assert signal == 1.0
-        assert direction == BollingerBandStrategy.metadata.default_direction
+        assert direction == TradeDirection.LONG
+
+    def test_bollinger_backtest_opens_long_at_lower_band(self):
+        candles = _closes_frame([100.0] * 20 + [95.0, 100.0, 100.0])
+        backtester = Backtester(BacktestConfig(train_split=0.0))
+        backtester.strategy = BollingerBandStrategy()
+
+        result = backtester.run(candles)
+
+        assert [trade.action for trade in result.trades] == ["entry", "exit"]
+        assert backtester.positions[0].side == PositionSide.LONG
+        assert result.trades[0].price == 95.0
+        assert result.trades[1].exit_type == "take_profit"
 
     def test_bollinger_does_not_enter_at_upper_band(self):
         closes = _choppy(30) + [106.0]

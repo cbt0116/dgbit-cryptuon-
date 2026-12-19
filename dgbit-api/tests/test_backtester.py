@@ -1,6 +1,92 @@
+from unittest.mock import Mock
+
+import pandas as pd
 import pytest
 
 from dgbit_core.backtesting.backtester import BacktestConfig, Backtester, BacktestResult
+from dgbit_core.trading.position import PositionSide
+from dgbit_core.trading.strategy import BaseStrategy, TradeDirection, WaveletReversalStrategy
+
+
+@pytest.fixture
+def exit_backtester():
+    backtester = Backtester(BacktestConfig(train_split=0.0, transaction_fee=0.0))
+    strategy = Mock(spec=BaseStrategy)
+    strategy.should_enter.return_value = (True, 1.0, TradeDirection.SHORT)
+    strategy.calculate_exit_prices.side_effect = WaveletReversalStrategy(
+        take_profit_pct=0.1, stop_loss_pct=0.05,
+    ).calculate_exit_prices
+    backtester.strategy = strategy
+    return backtester
+
+
+def exit_candles(high=101.0, low=99.0):
+    """Entry candle, exit-check candle, and an unused final candle."""
+    return pd.DataFrame({
+        'timestamp': pd.date_range('2024-01-01', periods=3, freq='1min'),
+        'open': [100.0] * 3,
+        'high': [100.0, high, 100.0],
+        'low': [100.0, low, 100.0],
+        'close': [100.0] * 3,
+        'volume': [1.0] * 3,
+    })
+
+
+class TestPositionExits:
+    @pytest.mark.parametrize(
+        ('direction', 'high', 'low', 'exit_type', 'exit_price', 'pnl_pct'),
+        [
+            (TradeDirection.SHORT, 105.0, 99.0, 'stop_loss', 105.0, -5.0),
+            (TradeDirection.SHORT, 101.0, 90.0, 'take_profit', 90.0, 10.0),
+            (TradeDirection.SHORT, 105.0, 90.0, 'stop_loss', 105.0, -5.0),
+            (TradeDirection.LONG, 101.0, 95.0, 'stop_loss', 95.0, -5.0),
+            (TradeDirection.LONG, 111.0, 99.0, 'take_profit', 110.0, 10.0),
+            (TradeDirection.LONG, 111.0, 95.0, 'stop_loss', 95.0, -5.0),
+        ],
+    )
+    def test_exit_records_direction_and_pnl(
+        self, exit_backtester, direction, high, low, exit_type, exit_price, pnl_pct,
+    ):
+        exit_backtester.strategy.should_enter.return_value = (True, 1.0, direction)
+
+        result = exit_backtester.run(exit_candles(high, low))
+
+        exits = [trade for trade in result.trades if trade.action == 'exit']
+        assert len(exits) == 1
+        assert exit_backtester.positions[0].side == PositionSide(direction.value)
+        assert exits[0].exit_type == exit_type
+        assert exits[0].price == pytest.approx(exit_price)
+        assert exits[0].pnl_pct == pytest.approx(pnl_pct)
+        assert result.metrics['final_capital'] == pytest.approx(10000 * (1 + pnl_pct / 100))
+
+    @pytest.mark.parametrize('direction', [TradeDirection.LONG, TradeDirection.SHORT])
+    def test_position_stays_open_between_exit_levels(self, exit_backtester, direction):
+        exit_backtester.strategy.should_enter.return_value = (True, 1.0, direction)
+
+        result = exit_backtester.run(exit_candles())
+
+        assert [trade.action for trade in result.trades] == ['entry']
+        assert exit_backtester.positions[0].is_open
+
+    def test_both_entry_requires_explicit_direction(self, exit_backtester):
+        exit_backtester.strategy.should_enter.return_value = (True, 1.0, TradeDirection.BOTH)
+
+        with pytest.raises(ValueError, match='BOTH.*LONG or SHORT'):
+            exit_backtester.run(exit_candles())
+
+        assert exit_backtester.positions == []
+
+    def test_both_without_entry_is_allowed(self, exit_backtester):
+        exit_backtester.strategy.should_enter.return_value = (False, 0.0, TradeDirection.BOTH)
+
+        assert exit_backtester.run(exit_candles()).trades == []
+
+    def test_legacy_two_tuple_entry_remains_long(self, exit_backtester):
+        exit_backtester.strategy.should_enter.return_value = (True, 1.0)
+
+        exit_backtester.run(exit_candles())
+
+        assert exit_backtester.positions[0].side == PositionSide.LONG
 
 
 class TestBacktester:

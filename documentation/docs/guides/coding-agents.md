@@ -104,8 +104,11 @@ rules file) in your project. Paste this into it:
   `BYBIT_TESTNET` (true when unset, after the #26 fix).
   Do not use `dgbit data klines` for research; it reads testnet prices.
 - Strategies subclass `dgbit_core.trading.BaseStrategy` and implement
-  `generate_signal(data) -> float`; register with `strategy_registry.register`. Use long-only
-  strategies (shorts are scored wrongly, #22). Set `take_profit_pct` and `stop_loss_pct`.
+  `generate_signal(data) -> float`. Register with `strategy_registry.register`.
+  If the default direction is `BOTH`, override `should_enter` to select `LONG` or
+  `SHORT` per entry. An entry with `BOTH` raises `ValueError`. Set `take_profit_pct`
+  and `stop_loss_pct`. Since the #22 fix, short stops use the candle high and short
+  targets use the low. Stop-loss takes precedence if either side hits both levels.
 - Import `Backtester` and `BacktestConfig` from `dgbit_core.backtesting.backtester`, set
   `bt.strategy = create_strategy(name, ...)` (the default is the wavelet strategy) and call
   `bt.run(df)`. Metrics cover the last 30% of rows; only `total_return` includes fees.
