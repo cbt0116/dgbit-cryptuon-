@@ -254,24 +254,25 @@ class RSIStrategy(BaseStrategy):
         """Generate RSI signal.
 
         Returns:
-            float: Signal between 0 and 1
-            - Low values (< oversold): Strong buy signal (near 0)
-            - High values (> overbought): Strong sell signal (near 1)
-            - Values near 0.5: Neutral
+            float: Signal between 0 and 1, higher = stronger case to buy
+            - RSI at or below oversold: 1.0 (strong buy)
+            - RSI at or above overbought: 0.0 (no long entry)
+            - In between: linear, 0.5 at the midpoint of the thresholds
         """
         self.validate_market_data(data)
 
         rsi = self._calculate_rsi(data, self.period)
         current_rsi = rsi.iloc[-1]
 
-        # Convert RSI to signal (0 = oversold/bullish, 1 = overbought/bearish)
+        # Convert RSI to signal (1 = oversold/bullish, 0 = overbought/bearish),
+        # so that should_enter() buys oversold markets.
         if current_rsi <= self.oversold:
-            return 0.0  # Strong buy signal
+            return 1.0  # Strong buy signal
         elif current_rsi >= self.overbought:
-            return 1.0  # Strong sell signal
+            return 0.0  # Overbought: no long entry
         else:
             # Linear interpolation in the middle range
-            return (current_rsi - self.oversold) / (self.overbought - self.oversold)
+            return (self.overbought - current_rsi) / (self.overbought - self.oversold)
 
     def train(self, data: pd.DataFrame) -> None:
         """No training needed for RSI."""
@@ -346,10 +347,10 @@ class BollingerBandStrategy(BaseStrategy):
         """Generate Bollinger Bands signal.
 
         Returns:
-            float: Signal between 0 and 1
-            - Near 0: Price at lower band (oversold)
+            float: Signal between 0 and 1, higher = stronger case to buy
+            - Near 1: Price at or below the lower band (oversold)
             - Near 0.5: Price near middle band (neutral)
-            - Near 1: Price at upper band (overbought)
+            - Near 0: Price at or above the upper band (overbought)
         """
         self.validate_market_data(data)
 
@@ -365,12 +366,15 @@ class BollingerBandStrategy(BaseStrategy):
         current_upper = upper.iloc[-1]
         current_lower = lower.iloc[-1]
 
-        # Calculate position within bands (0 to 1)
+        # Calculate position within bands (0 = lower band, 1 = upper band)
         if current_upper == current_lower:
             return 0.5
 
         position = (current_close - current_lower) / (current_upper - current_lower)
-        return max(0.0, min(1.0, position))
+        position = max(0.0, min(1.0, position))
+        # Invert so that the lower band (oversold) gives a high signal and
+        # should_enter() buys there rather than at the upper band.
+        return 1.0 - position
 
     def train(self, data: pd.DataFrame) -> None:
         """No training needed for Bollinger Bands."""

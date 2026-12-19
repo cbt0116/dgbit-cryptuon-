@@ -54,7 +54,7 @@ strategy_registry.register(Momentum)      # raises ValueError if the name is tak
 - Exits are fixed take-profit and stop-loss percentages from the entry price: `take_profit_pct` (default 0.002) and `stop_loss_pct` (default 0.005). The default take-profit equals the default round-trip fee (2 x 0.1%), so with defaults a take-profit exit nets about 0%. Set both explicitly.
 - Extra keyword arguments that you do not handle land in `self._extra_params`; they are not attributes. Set every parameter in `__init__`.
 - Use only `data.iloc[-1]` and earlier rows. Do not use `shift(-n)`, centred rolling windows or anything computed on the whole series outside `generate_signal`.
-- Built-in strategies: `wavelet_reversal`, `ma_crossover`, `rsi`, `bollinger_bands`. Importing `dgbit_core.trading` registers them. `rsi` and `bollinger_bands` currently enter long when the market is overbought (#23).
+- Built-in strategies: `wavelet_reversal`, `ma_crossover`, `rsi`, `bollinger_bands`. Importing `dgbit_core.trading` registers them. For all of them a higher signal is a stronger case to enter in `default_direction`; `rsi` and `bollinger_bands` buy oversold markets.
 - Use `TradeDirection.LONG`. Shorts are scored wrongly (every short exits at take-profit on the next candle, #22) and `BOTH` is treated as long.
 
 ## Get candles

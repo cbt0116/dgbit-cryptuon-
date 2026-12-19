@@ -147,7 +147,10 @@ class BaseStrategy(ABC):
             data: DataFrame with OHLCV columns and features
 
         Returns:
-            float: Signal value (typically 0.0 to 1.0 for probabilities)
+            float: Signal value, typically 0.0 to 1.0. Higher means a
+            stronger case to enter in ``metadata.default_direction``;
+            ``should_enter`` enters when the value is above
+            ``min_signal_threshold``.
         """
         ...
 

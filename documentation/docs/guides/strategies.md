@@ -43,7 +43,7 @@ strategy = MACrossoverStrategy(
 
 ### RSI Strategy
 
-Registry name: `rsi`. Returns `0.0` when RSI <= `oversold`, `1.0` when RSI >= `overbought`, and a linear interpolation between them otherwise.
+Registry name: `rsi`. Returns `1.0` when RSI <= `oversold`, `0.0` when RSI >= `overbought`, and a linear interpolation between them otherwise, so it enters long when the market is oversold.
 
 ```python
 from dgbit_core.trading import RSIStrategy
@@ -59,7 +59,7 @@ strategy = RSIStrategy(
 
 ### Bollinger Bands Strategy
 
-Registry name: `bollinger_bands`. Computes the close price's relative position within a `period`-SMA Bollinger Band (with `std_dev` standard deviations). The signal is the clamped ratio `(close - lower) / (upper - lower)`. There is **no** separate `breakout` mode in the current implementation.
+Registry name: `bollinger_bands`. Computes the close price's relative position within a `period`-SMA Bollinger Band (with `std_dev` standard deviations). The signal is `1 - clamp((close - lower) / (upper - lower), 0, 1)`: `1.0` at or below the lower band, `0.0` at or above the upper band, so it enters long near the lower band. There is **no** separate `breakout` mode in the current implementation.
 
 ```python
 from dgbit_core.trading import BollingerBandStrategy
@@ -131,8 +131,8 @@ strategy = strategy_registry.create(
 |----------|--------------|-------------------|-------|
 | Wavelet Reversal | `REVERSAL` | `LONG` | Wraps `PricePredictor` |
 | MA Crossover | `MOMENTUM` | `LONG` | Configurable MA type |
-| RSI | `MEAN_REVERSION` | `LONG` | Returns 0/1 at thresholds |
-| Bollinger Bands | `BREAKOUT` | `BOTH` | Reports position within bands |
+| RSI | `MEAN_REVERSION` | `LONG` | Returns 1 at oversold, 0 at overbought |
+| Bollinger Bands | `BREAKOUT` | `BOTH` | Returns 1 at the lower band, 0 at the upper band |
 
 ## Combining Strategies
 
@@ -147,8 +147,7 @@ rsi = RSIStrategy()
 wavelet_signal = wavelet.generate_signal(data)
 rsi_signal = rsi.generate_signal(data)
 
-# Note: RSI emits 0.0 at oversold and 1.0 at overbought, so the
-# directional meaning of "agreement" depends on the strategy semantics.
+# Both signals use the same scale: higher = stronger case to buy.
 combined_signal = (wavelet_signal + rsi_signal) / 2
 ```
 
