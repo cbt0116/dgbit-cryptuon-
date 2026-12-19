@@ -22,18 +22,19 @@ class BybitDataFetcher:
         symbol: str,
         interval: str = "1",    # 1 minute
         lookback_hours: int = 24,  # Get 24 hours of minute data
-        limit: int = 1000
+        limit: int | None = None
     ) -> pd.DataFrame:
-        """
-        Fetch granular kline data from Bybit
-        """
-        limit = min(1000, lookback_hours * 60)  # Bybit max limit is 1000
+        """Fetch up to 1000 candles, retaining the legacy lookback when limit is omitted."""
+        if limit is None:
+            limit = lookback_hours * 60
+        if limit < 1:
+            raise ValueError("Candle limit must be positive")
 
         response = self.session.get_kline(
             category="spot",
             symbol=symbol,
             interval=interval,
-            limit=limit
+            limit=min(limit, 1000)
         )
 
         df = pd.DataFrame(response["result"]["list"])

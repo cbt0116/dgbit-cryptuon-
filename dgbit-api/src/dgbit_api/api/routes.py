@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import get_logger
-from dgbit_api.db.models import JobStatus, JobType
+from dgbit_api.db.models import BacktestPayloadSchema, JobStatus, JobType
 from dgbit_api.infra.messaging import get_api_client
 from dgbit_api.services.job_service import JobService
 
@@ -66,12 +66,8 @@ class JobResponse(BaseModel):
     completed_at: str | None = None
 
 
-class BacktestRequest(BaseModel):
-    symbol: str = "BTCUSDT"
-    interval: str = "1"
-    limit: int = 1000
-    initial_capital: float = 10000.0
-    transaction_fee: float = 0.001
+class BacktestRequest(BacktestPayloadSchema):
+    """Validated settings shared with the backtest worker."""
 
 
 def job_to_response(job) -> dict:
@@ -125,15 +121,15 @@ async def schedule_backtest(request: BacktestRequest) -> dict:
         }
 
         logger.info(f"Dispatching backtest job {job.uuid} to worker")
-        await client.send(message)
-
-        # Mark job as running
-        await JobService.mark_running(job.uuid)
+        # The worker records the final status before replying to this request.
+        reply = await client.send(message)
+        if "error" in reply:
+            return {"job_id": job.uuid, "status": JobStatus.FAILED.value, "error": reply["error"]}
 
         return {
             "job_id": job.uuid,
-            "status": JobStatus.RUNNING.value,
-            "message": "Backtest job dispatched",
+            "status": JobStatus.COMPLETED.value,
+            "message": "Backtest job completed",
         }
     except Exception as e:
         logger.error(f"Failed to dispatch backtest job: {e}")
