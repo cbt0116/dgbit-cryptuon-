@@ -16,12 +16,12 @@ Reference for configuration surfaced by the dgbit-api `Settings` class (`dgbit_a
 | `DEFAULT_INTERVAL` | `default_interval` | `1` |
 | `BYBIT_API_KEY` | `bybit_api_key` | `""` |
 | `BYBIT_API_SECRET` | `bybit_api_secret` | `""` |
+| `BYBIT_TESTNET` | `bybit_testnet` | `true` |
 
 ## Compose-only or service-specific variables
 
 These are referenced in `docker-compose.yml` or read ad-hoc from `os.getenv` but are **not** part of `Settings`:
 
-- `BYBIT_TESTNET` (forwarded to API, worker, and data-service containers; defaults to `true` in compose)
 - `NNG_DATA_ADDRESS` (used by the data-service container)
 
 The HTTP bind host/port for the API server (`uvicorn`'s `--host` / `--port`) are command-line arguments — there are no `API_HOST` / `API_PORT` `Settings` fields.

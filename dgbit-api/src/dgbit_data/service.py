@@ -27,7 +27,9 @@ sys.path.insert(0, str(SRC_DIR))
 import pynng
 from loguru import logger
 
+from dgbit_core.config import resolve_testnet
 from dgbit_data.adapters import AdapterFactory
+from dgbit_data.adapters.base import ExchangeConfig
 from dgbit_data.cache import CacheManager
 from dgbit_data.models import (
     BackfillRequest,
@@ -96,7 +98,7 @@ class DataService:
         nng_address: str = "ipc:///tmp/dgbit_data.ipc",
         api_key: str = "",
         api_secret: str = "",
-        testnet: bool = False,
+        testnet: bool | None = None,
     ):
         """
         Initialize data service.
@@ -112,7 +114,8 @@ class DataService:
         self.nng_address = nng_address
         self.api_key = api_key
         self.api_secret = api_secret
-        self.testnet = testnet
+        self.testnet = resolve_testnet(testnet)
+        logger.info("Bybit data service environment: {}", "testnet" if self.testnet else "mainnet")
 
         self.cache_manager = CacheManager(cache_dir)
         self.adapters: dict[Exchange, Any] = {}
@@ -122,10 +125,13 @@ class DataService:
         """Get or create adapter for exchange."""
         if exchange not in self.adapters:
             self.adapters[exchange] = AdapterFactory.create(
-                exchange,
-                api_key=self.api_key,
-                api_secret=self.api_secret,
-                testnet=self.testnet,
+                exchange.value,
+                config=ExchangeConfig(
+                    api_key=self.api_key,
+                    api_secret=self.api_secret,
+                    testnet=self.testnet,
+                ),
+                mode="data",
             )
         return self.adapters[exchange]
 
@@ -414,7 +420,10 @@ def run_service():
     parser.add_argument("--address", default="ipc:///tmp/dgbit_data.ipc", help="NNG address")
     parser.add_argument("--api-key", default="", help="API key")
     parser.add_argument("--api-secret", default="", help="API secret")
-    parser.add_argument("--testnet", action="store_true", help="Use testnet")
+    environment = parser.add_mutually_exclusive_group()
+    environment.add_argument("--testnet", dest="testnet", action="store_true", help="Use testnet")
+    environment.add_argument("--mainnet", dest="testnet", action="store_false", help="Use mainnet")
+    parser.set_defaults(testnet=None)
     parser.add_argument("--log-level", default="INFO", help="Log level")
 
     args = parser.parse_args()

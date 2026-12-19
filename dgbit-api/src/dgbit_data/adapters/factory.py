@@ -10,6 +10,8 @@ Version: 1.0.0
 
 from loguru import logger
 
+from dgbit_core.config import resolve_testnet
+
 from .base import (
     DataAdapter,
     Exchange,
@@ -147,7 +149,7 @@ class AdapterFactory:
 
         # Merge config with kwargs
         if config is None:
-            config = ExchangeConfig()
+            config = ExchangeConfig(testnet=resolve_testnet() if exchange == Exchange.BYBIT else True)
 
         # Pass config to adapter
         adapter = adapter_class(config=config, **kwargs)
@@ -195,7 +197,7 @@ class AdapterFactory:
 
         # Merge config with kwargs
         if config is None:
-            config = ExchangeConfig()
+            config = ExchangeConfig(testnet=resolve_testnet() if exchange == Exchange.BYBIT else True)
 
         # Pass config to adapter
         adapter = adapter_class(config=config, **kwargs)
@@ -323,7 +325,7 @@ def create_adapter(
     exchange: str,
     api_key: str = "",
     api_secret: str = "",
-    testnet: bool = True,
+    testnet: bool | None = None,
     mode: str = "data",
 ) -> DataAdapter | ExecutionAdapter | tuple:
     """
@@ -339,6 +341,8 @@ def create_adapter(
     Returns:
         Adapter instance(s)
     """
+    if testnet is None:
+        testnet = resolve_testnet() if exchange.lower() == "bybit" else True
     config = ExchangeConfig(
         api_key=api_key,
         api_secret=api_secret,

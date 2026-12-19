@@ -1,12 +1,18 @@
 import pandas as pd
-from pybit.unified_trading import HTTP
+from loguru import logger
+
+from dgbit_core.config import resolve_testnet
 
 
 class BybitDataFetcher:
-    def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool = False):
+    def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool | None = None):
+        from pybit.unified_trading import HTTP
+
+        self.testnet = resolve_testnet(testnet)
+        logger.info("Bybit data environment: {}", "testnet" if self.testnet else "mainnet")
         # Public market data (klines, tickers) needs no API key.
         self.session = HTTP(
-            testnet=testnet,
+            testnet=self.testnet,
             api_key=api_key,
             api_secret=api_secret
         )
@@ -52,7 +58,7 @@ class BybitDataFetcher:
         from pybit.unified_trading import WebSocket
 
         ws = WebSocket(
-            testnet=False,
+            testnet=self.testnet,
             channel_type="spot"
         )
 

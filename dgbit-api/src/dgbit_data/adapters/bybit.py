@@ -19,6 +19,8 @@ from decimal import Decimal, InvalidOperation
 
 from loguru import logger
 
+from dgbit_core.config import resolve_testnet
+
 from .base import (
     DataAdapter,
     Exchange,
@@ -109,7 +111,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             config: Exchange configuration
             category: Market category (spot, linear, inverse)
         """
-        self.config = config or ExchangeConfig()
+        self.config = config or ExchangeConfig(testnet=resolve_testnet())
         self.category = category
         self._session = None
 
@@ -141,6 +143,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         if self._session is not None:
             return self._session
 
+        logger.info("Bybit adapter environment: {}", "testnet" if self.config.testnet else "mainnet")
         self._session = HTTP(
             testnet=self.config.testnet,
             api_key=self.config.api_key,

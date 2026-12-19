@@ -20,6 +20,7 @@ async def lifespan(app: FastAPI):
         format="json" if settings.environment == "production" else "pretty"
     )
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
+    logger.info("Bybit environment: {}", "testnet" if settings.bybit_testnet else "mainnet")
 
     # Initialize database
     await init_db()

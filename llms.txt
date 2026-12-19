@@ -8,7 +8,7 @@
 - Never ask for, read, print or write API keys or secrets. Candle data is public and needs no key. Keys, if ever needed, are set by the user in `BYBIT_API_KEY` / `BYBIT_API_SECRET` or `.env`.
 - Import `Backtester`, `BacktestConfig` from `dgbit_core.backtesting.backtester`. Set `bt.strategy` yourself (the default is the wavelet strategy); `bt.run(df)` takes only the data.
 - Quote `total_return` (after fees) with the data source, symbol, interval and period. `win_rate`, `avg_return` and `profit_factor` are before fees. There is no Sharpe ratio.
-- Use public mainnet candles (`BybitDataFetcher`) or a user CSV, not the CLI's testnet data. Use long-only strategies until #22 is fixed.
+- Use public mainnet candles (`BybitDataFetcher(testnet=False)`, no keys) or a user CSV, not the CLI's testnet data. Fetchers now read BYBIT_TESTNET and default to testnet when unset (#26). Use long-only strategies until #22 is fixed.
 - Report every variant you tried, not only the best. A backtest is not a reason to trade.
 
 ## Start here
@@ -33,7 +33,7 @@
 - Backtester modelling problems (100% sizing, optimistic intrabar fills, flat fees, realised-capital-only drawdown, shorts): https://github.com/cryptuon/dgbit/issues/32
 - Maximum drawdown uses the running equity peak; versions before the #24 fix used the global peak: https://github.com/cryptuon/dgbit/issues/24
 - REST backtest jobs ignore strategy and settings: https://github.com/cryptuon/dgbit/issues/27
-- Live execution uses the pre-V5 pybit API; `BYBIT_TESTNET` is not read; no paper trading yet: https://github.com/cryptuon/dgbit/issues/3, https://github.com/cryptuon/dgbit/issues/26, https://github.com/cryptuon/dgbit/issues/31
+- Live execution still has pre-V5 trading methods; BYBIT_TESTNET now defaults to true and is read by API settings, fetchers and service defaults, with explicit argument/flag overrides; no paper trading yet: https://github.com/cryptuon/dgbit/issues/3, https://github.com/cryptuon/dgbit/issues/26, https://github.com/cryptuon/dgbit/issues/31
 - No MCP server yet (proposed): https://github.com/cryptuon/dgbit/issues/35
 
 ## Optional

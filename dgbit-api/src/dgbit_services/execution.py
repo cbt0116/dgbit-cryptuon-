@@ -24,6 +24,7 @@ sys.path.insert(0, str(SRC_DIR))
 import pynng
 from loguru import logger
 
+from dgbit_core.config import resolve_testnet
 from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
 from dgbit_services import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
 
@@ -155,7 +156,7 @@ class ExecutionConfig:
     exchange: str = "bybit"
     api_key: str | None = None
     api_secret: str | None = None
-    testnet: bool = True
+    testnet: bool = field(default_factory=resolve_testnet)
     default_quantity: float = 0.001
     max_leverage: float = 10.0
     risk_per_trade: float = 0.02
@@ -198,9 +199,9 @@ class BybitAdapter(ExchangeAdapter):
     async def _get_client(self):
         """Get or create Bybit client."""
         if self._client is None:
-            from pybit import HTTP
+            from pybit.unified_trading import HTTP
             self._client = HTTP(
-                endpoint="https://api.bybit.com" if not self.config.testnet else "https://api-testnet.bybit.com",
+                testnet=self.config.testnet,
                 api_key=self.config.api_key,
                 api_secret=self.config.api_secret,
             )
@@ -482,6 +483,7 @@ class ExecutionService(ServiceBase):
         self._socket = None
         self._running = False
         self._config = ExecutionConfig(exchange=exchange, **kwargs)
+        logger.info("Bybit execution environment: {}", "testnet" if self._config.testnet else "mainnet")
         self._adapter = self._create_adapter()
         self._orders: dict[str, Order] = {}
         self._trades: list[Trade] = []
@@ -819,7 +821,10 @@ async def run_execution_service():
     parser = argparse.ArgumentParser(description="dgbit Execution Service")
     parser.add_argument("--address", default="ipc:///tmp/dgbit_execution.ipc")
     parser.add_argument("--exchange", default="simulated")
-    parser.add_argument("--testnet", action="store_true", default=True)
+    environment = parser.add_mutually_exclusive_group()
+    environment.add_argument("--testnet", dest="testnet", action="store_true")
+    environment.add_argument("--mainnet", dest="testnet", action="store_false")
+    parser.set_defaults(testnet=None)
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args()
 
@@ -831,7 +836,7 @@ async def run_execution_service():
     service = ExecutionService(
         address=args.address,
         exchange=args.exchange,
-        testnet=args.testnet,
+        testnet=resolve_testnet(args.testnet),
     )
 
     try:
