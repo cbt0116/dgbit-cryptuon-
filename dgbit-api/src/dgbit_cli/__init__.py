@@ -32,11 +32,6 @@ from pathlib import Path
 import click
 from loguru import logger
 
-# Add src to path
-SRC_DIR = Path(__file__).parent.parent
-sys.path.insert(0, str(SRC_DIR))
-
-
 # =============================================================================
 # CLI Groups
 # =============================================================================

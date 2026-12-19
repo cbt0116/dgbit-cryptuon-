@@ -6,15 +6,9 @@ with the Data Service via NNG.
 """
 
 import json
-import sys
-from pathlib import Path
-
-# Add parent to path
-SRC_DIR = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_core.nng import DEFAULT_TIMEOUT_MS, arequest_reply, request_reply
-from dgbit_services import Message
+from dgbit_services.base import Message
 
 
 class DataServiceClient:

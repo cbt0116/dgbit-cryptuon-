@@ -1,14 +1,11 @@
 """CacheManager tests (#25). Offline: everything is written under tmp_path."""
 
 import json
-import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
-
-from dgbit_data.cache import CacheManager  # noqa: E402
-from dgbit_data.models import Exchange, Interval, KlineBase, KlineData  # noqa: E402
+from dgbit_data.cache import CacheManager
+from dgbit_data.models import Exchange, Interval, KlineBase, KlineData
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 

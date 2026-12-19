@@ -1,15 +1,11 @@
 """Tests for dgbit_data service message models."""
 
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-SRC_DIR = Path(__file__).parent.parent / "src"
-sys.path.insert(0, str(SRC_DIR))
-
-from dgbit_data.models import ServiceRequest, ServiceResponse  # noqa: E402
+from dgbit_data.models import ServiceRequest, ServiceResponse
 
 
 def test_service_messages_default_to_utc() -> None:

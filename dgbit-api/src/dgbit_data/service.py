@@ -16,12 +16,7 @@ Commands:
 import asyncio
 import sys
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
-
-# Add parent directories to path for imports
-SRC_DIR = Path(__file__).parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 import pynng
 from loguru import logger

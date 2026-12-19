@@ -13,12 +13,7 @@ import json
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
-
-# Add parent to path
-SRC_DIR = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 import numpy as np
 import pynng
@@ -29,7 +24,7 @@ from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
 from dgbit_core.trading.examples import MACrossoverStrategy
 from dgbit_core.trading.strategy import BaseStrategy, TradeDirection
 from dgbit_core.trading.strategy import strategy_registry as core_registry
-from dgbit_services import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
+from dgbit_services.base import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
 from dgbit_services.events import EventBus
 
 

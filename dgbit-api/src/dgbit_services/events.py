@@ -11,17 +11,12 @@ Provides async event distribution for:
 import asyncio
 import sys
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
-
-# Add parent to path
-SRC_DIR = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 import pynng
 from loguru import logger
 
-from dgbit_services import Event, EventType, ServiceBase, ServiceType
+from dgbit_services.base import Event, EventType, ServiceBase, ServiceRegistry, ServiceType
 
 
 class EventBus:
@@ -188,8 +183,6 @@ class EventBusService(ServiceBase):
 
     async def start(self):
         """Start the event bus service."""
-        from dgbit_services import Event, ServiceRegistry
-
         self._running = True
 
         # Connect subscriber
@@ -225,8 +218,6 @@ class EventBusService(ServiceBase):
 
     async def stop(self):
         """Stop the event bus service."""
-        from dgbit_services import Event, ServiceRegistry
-
         self._running = False
 
         # Unregister from registry

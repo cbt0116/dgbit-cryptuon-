@@ -121,14 +121,6 @@ ignore = [
     "UP042",  # (str, Enum) -> StrEnum changes str() output; not a mechanical fix
 ]
 
-[tool.ruff.lint.per-file-ignores]
-# These modules insert paths into sys.path before importing siblings. Remove the
-# path hacks (the package is installed with `pip install -e .`) and drop this.
-"dgbit-api/src/dgbit_api/workers/backtest_runner.py" = ["E402"]
-"dgbit-api/src/dgbit_data/*.py" = ["E402"]
-"dgbit-api/src/dgbit_services/*.py" = ["E402"]
-"dgbit-api/tests/*.py" = ["E402"]
-
 [tool.ruff.lint.isort]
 known-first-party = ["dgbit_api", "dgbit_core", "dgbit_services", "dgbit_data", "dgbit_cli"]
 

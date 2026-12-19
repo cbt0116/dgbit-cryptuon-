@@ -1,22 +1,8 @@
 import asyncio
 import math
-import sys
-from pathlib import Path
 from typing import Any
 
 from loguru import logger
-
-# Add the shared python directory to the path
-SHARED_DIR = Path(__file__).parent.parent.parent.parent / "shared" / "python"
-sys.path.insert(0, str(SHARED_DIR))
-
-from dgbit_core.backtesting.backtester import BacktestConfig, Backtester
-from dgbit_core.data.data_fetcher import BybitDataFetcher
-from dgbit_core.trading import create_strategy
-
-# Add src to path for dgbit_api imports
-SRC_DIR = Path(__file__).parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import setup_logging
@@ -24,6 +10,9 @@ from dgbit_api.db.connection import close_db, init_db
 from dgbit_api.db.models import BacktestPayloadSchema
 from dgbit_api.infra.messaging import NNGWorker
 from dgbit_api.services.job_service import JobService
+from dgbit_core.backtesting.backtester import BacktestConfig, Backtester
+from dgbit_core.data.data_fetcher import BybitDataFetcher
+from dgbit_core.trading import create_strategy
 
 
 def run_backtest_job(payload: dict[str, Any], fetcher: BybitDataFetcher) -> dict[str, Any]:

@@ -5,18 +5,14 @@ The exchange adapter is mocked, so these run offline.
 """
 
 import json
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
 
-SRC_DIR = Path(__file__).parent.parent / "src"
-sys.path.insert(0, str(SRC_DIR))
-
-from dgbit_cli import cli  # noqa: E402
-from dgbit_data.adapters.base import (  # noqa: E402
+from dgbit_cli import cli
+from dgbit_data.adapters.base import (
     Exchange,
     Interval,
     Kline,

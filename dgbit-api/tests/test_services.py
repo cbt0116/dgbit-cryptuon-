@@ -6,18 +6,12 @@ These tests verify the service bus components work correctly together.
 
 import asyncio
 import json
-import sys
 from datetime import UTC, datetime
-from pathlib import Path
 from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 from pybit.unified_trading import HTTP
-
-# Add src to path
-SRC_DIR = Path(__file__).parent.parent / "src"
-sys.path.insert(0, str(SRC_DIR))
 
 from dgbit_data.models import Exchange
 from dgbit_data.service import DataService

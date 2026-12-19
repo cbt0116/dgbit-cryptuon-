@@ -9,10 +9,6 @@ import asyncio
 import signal
 import sys
 from dataclasses import dataclass
-from pathlib import Path
-
-SRC_DIR = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(SRC_DIR))
 
 from loguru import logger
 
