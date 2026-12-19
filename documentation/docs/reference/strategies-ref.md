@@ -24,11 +24,27 @@ WaveletReversalStrategy(
 
 ### Signal logic
 
-`generate_signal(data)` calls `PricePredictor().predict(data)`. The predictor:
+`generate_signal(data)` calls `PricePredictor().predict(data)`. The first
+eligible candle is the 60th, regardless of the candle interval. Only the
+latest 60 closes count. Flat windows and windows with non-finite closes
+score zero.
 
-1. Normalises the last 60 closes.
-2. Decomposes them with the `db1` wavelet at level 3 (`pywt.wavedec`).
-3. Combines the latest approximation slope and the share of detail energy in the highest-frequency band into a reversal probability.
+1. Normalise the closes and decompose them with the `db1` (Haar) wavelet
+   at level 3. This gives eight approximation coefficients.
+2. Compare the first and last of the five most recent approximation
+   coefficients. The last must be lower by more than `1e-12` on the
+   normalised scale so rounding alone cannot trigger an entry.
+3. For each detail band, take the mean absolute value of its last five
+   coefficients. PyWavelets returns the bands from coarsest to finest
+   (`cD3`, `cD2`, `cD1`). The finest band (`cD1`) must account for more
+   than half the sum of those three means. Otherwise the score is zero.
+4. Multiply that share by 1.5 and cap the score at 1. The default strategy
+   signals a long entry when the score exceeds 0.75.
+
+Before [#71](https://github.com/cryptuon/dgbit/issues/71), the predictor
+required ten approximation coefficients, so the default signal was always
+zero. Earlier versions also used the coarsest detail band. Record the
+revision when comparing backtests across this change.
 
 `train()` is a no-op.
 

@@ -236,21 +236,24 @@ Order(
 
 ## Wavelet Predictor
 
-Wavelet-based reversal probability used by `WaveletReversalStrategy`.
+Reversal score used by `WaveletReversalStrategy`.
 
 ```python
 from dgbit_core.models.predictor import PricePredictor
 
 predictor = PricePredictor()  # uses 'db1' wavelet, level=3, window_size=60
 
-# Pass the OHLCV DataFrame; returns a probability in [0.0, 1.0]
-prob = predictor.predict(data)
+# Pass the OHLCV DataFrame to get a score in [0.0, 1.0]
+score = predictor.predict(data)
 
 # Lower-level helpers operate on numpy arrays
 approximation, details = predictor.decompose_signal(data['close'].values)
 ```
 
-Despite the strategy docstring mentioning "Daubechies 4" (db4), the shipped implementation uses `db1` (the Haar wavelet) at level 3 over a 60-sample window. Fewer than 60 rows of OHLCV data make `predict` return `0.0`.
+`predict` returns `0.0` until 60 closes are available. It then uses the
+latest 60 closes and the finest detail band. See the
+[wavelet signal calculation](../reference/strategies-ref.md#signal-logic)
+for the scoring rule and differences from earlier versions.
 
 ## Service Clients
 
