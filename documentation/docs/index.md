@@ -120,6 +120,7 @@ print(f"Win Rate: {result.metrics['win_rate']:.2%}")
 
 ## Community
 
+- [Contributing](contributing.md) explains how to pick an issue, check a change and preview the docs.
 - **GitHub Issues**: [Report bugs or request features](https://github.com/cryptuon/dgbit/issues)
 - **Discussions**: [Ask questions and share ideas](https://github.com/cryptuon/dgbit/discussions)
 
