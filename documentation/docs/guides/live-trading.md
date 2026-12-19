@@ -112,30 +112,9 @@ for pos in positions:
 
 ### WebSocket Events
 
-Subscribe to real-time updates:
-
-```python
-import asyncio
-import websockets
-import json
-
-async def monitor_trades():
-    uri = "ws://localhost:8000/api/ws/events"
-    
-    async with websockets.connect(uri) as ws:
-        while True:
-            message = await ws.recv()
-            event = json.loads(message)
-            
-            if event['type'] == 'trade.entered':
-                print(f"Entered: {event['payload']}")
-            elif event['type'] == 'trade.exited':
-                print(f"Exited: {event['payload']}")
-            elif event['type'] == 'signal.generated':
-                print(f"Signal: {event['payload']}")
-
-asyncio.run(monitor_trades())
-```
+The [WebSocket endpoints](../api/websocket.md) deliver backtest job status
+changes. They do not confirm trades or publish trading signals. Check order
+state separately before acting on it.
 
 ## Risk Management
 

@@ -4,13 +4,18 @@ class WebSocketService {
     this.reconnectAttempts = 0
     this.maxReconnectAttempts = 5
     this.reconnectDelay = 3000
+    this.reconnectTimer = null
     this.listeners = new Map()
   }
 
-  connect(url = '/ws') {
-    if (this.ws?.readyState === WebSocket.OPEN) return
+  connect(url = '/api/ws/events') {
+    if (this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) return
 
-    this.ws = new WebSocket(url)
+    clearTimeout(this.reconnectTimer)
+    const endpoint = new URL(url, window.location.href)
+    if (endpoint.protocol === 'https:') endpoint.protocol = 'wss:'
+    if (endpoint.protocol === 'http:') endpoint.protocol = 'ws:'
+    this.ws = new WebSocket(endpoint.href)
 
     this.ws.onopen = () => {
       console.log('WebSocket connected')
@@ -43,12 +48,14 @@ class WebSocketService {
     if (this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++
       console.log(`Reconnecting... (${this.reconnectAttempts}/${this.maxReconnectAttempts})`)
-      setTimeout(() => this.connect(url), this.reconnectDelay)
+      this.reconnectTimer = setTimeout(() => this.connect(url), this.reconnectDelay)
     }
   }
 
   disconnect() {
+    clearTimeout(this.reconnectTimer)
     if (this.ws) {
+      this.ws.onclose = null
       this.ws.close()
       this.ws = null
     }

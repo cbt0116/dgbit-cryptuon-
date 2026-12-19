@@ -252,20 +252,21 @@ strategy_registry.register(MyMomentumStrategy)
 
 ### WebSocket Events
 
+Connect before submitting a backtest to follow its status.
+
 ```javascript
-// Connect to event stream
 const ws = new WebSocket('ws://localhost:8000/api/ws/events');
-
-ws.onmessage = (event) => {
-  const data = JSON.parse(event.data);
-  console.log('Event:', data.type, data.payload);
+ws.onmessage = ({ data }) => {
+  const { type, payload } = JSON.parse(data);
+  if (type.startsWith('job.')) console.log(type, payload.job_id, payload.status);
 };
-
-// Event types: job.created, job.completed, job.failed, 
-//              trade.entered, trade.exited, signal.generated
 ```
 
-The REST API and this event stream are what make dgbit **drivable by something other than a person**. A scheduler, a CI job, or an autonomous agent can POST a backtest, poll `/api/jobs/{uuid}` for the result, request a signal from `/api/strategies/{name}/signal`, place an order via `/api/execution/orders`, and subscribe to `job.*` / `trade.*` / `signal.generated` events to close the loop — the same surface a human uses from the dashboard. dgbit does not ship an agent; it ships the operable substrate one runs on.
+The stream emits `job.created`, `job.started`, `job.completed`, `job.failed` and
+`job.cancelled`. To follow one job, connect to `/api/ws/jobs/{job_uuid}`.
+Use `GET /api/jobs/{job_uuid}` for results, error details or the latest state
+after reconnecting. See the [WebSocket reference](documentation/docs/api/websocket.md)
+for the message format and delivery limits.
 
 **Coding agents.** This repository is also a Claude Code and Codex plugin with skills for writing strategies, backtesting them and reviewing the results: `claude plugin marketplace add cryptuon/dgbit` then `claude plugin install dgbit@dgbit`. The skills are backtest-only: they never place orders or handle API keys. See [Coding Agents](https://docs.cryptuon.com/dgbit/guides/coding-agents/) and [`llms.txt`](llms.txt).
 
@@ -309,7 +310,7 @@ DEFAULT_INTERVAL=1
 
 # Service bus addresses
 NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_evt.ipc
+NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
 ```
 
 ## Documentation

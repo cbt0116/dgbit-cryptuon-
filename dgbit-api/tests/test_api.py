@@ -1,3 +1,7 @@
+import asyncio
+import re
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -125,3 +129,144 @@ class TestStrategyEndpointsOnMainApp:
         assert response.status_code == 200
         assert response.json() == {"success": True, "data": [{"name": "rsi"}]}
         strategy_client.list_strategies.assert_called_once_with()
+
+
+@pytest.fixture
+def websocket_client(monkeypatch):
+    """Exercise the real app, with an isolated database and no external worker."""
+    from dgbit_api import main
+    from dgbit_api.api import routes
+    from dgbit_api.db import connection
+    from dgbit_api.infra import job_events
+
+    monkeypatch.setattr(connection, "DATABASE_URL", "sqlite://:memory:")
+    monkeypatch.setattr(main, "setup_logging", lambda **kwargs: None)
+    messages = asyncio.Queue()
+    subscriber = MagicMock()
+    subscriber.return_value.__enter__.return_value.arecv = messages.get
+    monkeypatch.setattr(job_events.pynng, "Sub0", subscriber)
+    worker = AsyncMock()
+    monkeypatch.setattr(routes, "get_api_client", lambda: worker)
+    with TestClient(main.app) as client:
+        yield client, worker, messages
+    assert not job_events._listeners
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_websocket_backtest_lifecycle(websocket_client, failed):
+    from dgbit_api.services.job_service import JobService
+
+    client, worker, _ = websocket_client
+
+    async def dispatch(message):
+        job_id = message["job_uuid"]
+        await JobService.mark_running(job_id)
+        if failed:
+            await JobService.mark_failed(job_id, "No candles")
+            return {"error": "No candles"}
+        await JobService.mark_complete(job_id, {"trades": []})
+        return {"job_uuid": job_id}
+
+    worker.send.side_effect = dispatch
+    with client.websocket_connect("/api/ws/events") as stream:
+        response = client.post("/api/backtests", json={"strategy": "rsi"})
+        assert response.status_code == 200
+        job_id = response.json()["job_id"]
+        final = "failed" if failed else "completed"
+        # The ping also makes a missing event fail an assertion instead of hanging.
+        stream.send_text("check")
+        for name, status in [("created", "pending"), ("started", "running"), (final, final)]:
+            event = stream.receive_json()
+            assert event["type"] == f"job.{name}"
+            assert event["timestamp"]
+            assert event["payload"] == {"job_id": job_id, "job_type": "backtest", "status": status}
+        assert stream.receive_json() == {"type": "ping", "received": "check"}
+        assert client.get(f"/api/jobs/{job_id}").json()["status"] == final
+
+
+def test_websocket_subscription_filters_other_jobs_and_disconnects(websocket_client):
+    client, worker, _ = websocket_client
+    worker.send.side_effect = TimeoutError("Unavailable")
+    first = client.post("/api/backtests", json={}).json()["job_id"]
+    with client.websocket_connect("/api/ws/events") as all_jobs:
+        with client.websocket_connect(f"/api/ws/jobs/{first}") as one_job:
+            assert one_job.receive_json()["job_uuid"] == first
+            other = client.post("/api/backtests", json={}).json()["job_id"]
+            assert client.post(f"/api/jobs/{other}/cancel").status_code == 200
+            assert client.post(f"/api/jobs/{first}/cancel").status_code == 200
+            all_jobs.send_text("check")
+            for job_id, name in [(other, "created"), (other, "cancelled"), (first, "cancelled")]:
+                event = all_jobs.receive_json()
+                assert (event["payload"]["job_id"], event["type"]) == (job_id, f"job.{name}")
+            one_job.send_text("check")
+            assert one_job.receive_json() == event
+            assert one_job.receive_json() == {"type": "ack", "job_uuid": first}
+        assert all_jobs.receive_json()["type"] == "ping"
+
+
+def test_websocket_keeps_latest_events_when_queue_is_full(websocket_client):
+    from dgbit_api.db.models import Job
+    from dgbit_api.infra.job_events import notify
+
+    client, _, _ = websocket_client
+
+    async def burst():
+        # Fill the queue before the WebSocket writer gets another turn.
+        for i in range(65):
+            notify(Job(uuid=str(i), job_type="backtest", payload="{}"))
+
+    with client.websocket_connect("/api/ws/events") as stream:
+        client.portal.call(burst)
+        stream.send_text("check")
+        assert [stream.receive_json()["payload"]["job_id"] for _ in range(64)] == [
+            str(i) for i in range(1, 65)
+        ]
+        assert stream.receive_json()["type"] == "ping"
+
+
+def test_websocket_relays_worker_messages(websocket_client):
+    from dgbit_services import Event
+
+    client, _, messages = websocket_client
+    payload = {"job_id": "target", "job_type": "backtest", "status": "completed"}
+
+    async def deliver():
+        await messages.put(b"invalid")
+        await messages.put(Event("trade.entered", payload).to_bytes())
+        await messages.put(Event("job.failed", payload).to_bytes())
+        await messages.put(Event("job.completed", {**payload, "job_id": "other"}).to_bytes())
+        await messages.put(Event("job.completed", {**payload, "result": "private"}).to_bytes())
+
+    with client.websocket_connect("/api/ws/jobs/target") as stream:
+        assert stream.receive_json()["type"] == "subscribed"
+        client.portal.call(deliver)
+        stream.send_text("check")
+        event = stream.receive_json()
+        assert event["type"] == "job.completed"
+        assert event["payload"] == payload
+        assert stream.receive_json()["type"] == "ack"
+
+
+def test_dashboard_service_paths_match_api(websocket_client):
+    from dgbit_api.main import app
+
+    services = Path(__file__).resolve().parents[2] / "dgbit-ui" / "src" / "services"
+    api = (services / "api.js").read_text(encoding="utf-8")
+    base = re.search(r"""baseURL:\s*['"]([^'"]+)""", api)[1]
+    paths = app.openapi()["paths"]
+    routes = {
+        (method, re.sub(r"\{[^}]+\}", "{}", route))
+        for route, methods in paths.items() for method in methods
+    }
+    calls = re.findall(r"""api\.(get|put|post|delete|patch)\(['"`]([^'"`]+)""", api)
+    assert calls
+    for method, url in calls:
+        path = re.sub(r"\$\{[^}]+\}", "{}", base + url)
+        assert (method, path) in routes, f"{method.upper()} {path} missing from API"
+
+    client, _, _ = websocket_client
+    ws = (services / "websocket.js").read_text(encoding="utf-8")
+    endpoint = re.search(r"""connect\(url = ['"]([^'"]+)""", ws)[1]
+    with client.websocket_connect(endpoint) as stream:
+        stream.send_text("test")
+        assert stream.receive_json()["type"] == "ping"

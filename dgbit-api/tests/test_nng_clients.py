@@ -4,6 +4,7 @@ Each test starts a small Rep0 server on an in-process (inproc://) address in a
 background thread, so no service, network or exchange is involved.
 """
 
+import asyncio
 import itertools
 import json
 import threading
@@ -12,9 +13,13 @@ import time
 import pynng
 import pytest
 
+from dgbit_api.db.models import Job
+from dgbit_api.infra import job_events
+from dgbit_api.infra.messaging import NNGClient
 from dgbit_core.data.fetcher import DataServiceDataSource
 from dgbit_core.nng import ServiceTimeout, arequest_reply, request_reply
 from dgbit_data.client import DataServiceClient as DataLayerClient
+from dgbit_services import Event
 from dgbit_services.data import DataServiceClient
 from dgbit_services.execution import ExecutionClient
 from dgbit_services.strategy import StrategyClient
@@ -62,6 +67,33 @@ def test_request_reply_returns_reply_bytes():
         reply = request_reply(address, json.dumps({"command": "ping"}).encode(), 2000)
     assert json.loads(reply)["command"] == "ping"
     assert service.seen == [{"command": "ping"}]
+
+
+async def test_backtest_dispatch_keeps_concurrent_replies_separate():
+    address = _address()
+    client = NNGClient(address, timeout_ms=2000)
+    with FakeService(address, requests=2):
+        replies = await asyncio.gather(*(client.send({"command": job}) for job in ("a", "b")))
+    assert [reply["command"] for reply in replies] == ["a", "b"]
+
+
+async def test_worker_publishes_job_status_over_nng():
+    address = _address()
+    with job_events.publish_worker_events(address):
+        with pynng.Sub0(dial=address, topics=b"", recv_timeout=50) as subscriber:
+            job = Job(uuid="abc", job_type="backtest", payload="{}")
+            job.mark_complete({"trades": []})
+            # PUB drops messages until the subscription is established.
+            async with asyncio.timeout(2):
+                while True:
+                    job_events.notify(job)
+                    try:
+                        event = Event.from_bytes(await subscriber.arecv())
+                        break
+                    except pynng.Timeout:
+                        continue
+            assert event.event_type == "job.completed"
+            assert event.data == {"job_id": "abc", "job_type": "backtest", "status": "completed"}
 
 
 @pytest.mark.anyio

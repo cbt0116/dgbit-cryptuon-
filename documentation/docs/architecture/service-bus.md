@@ -123,25 +123,13 @@ Asynchronous publish-subscribe pattern for event distribution.
 from dgbit_services import EventPublisher, EventSubscriber
 ```
 
-`EventPublisher` and `EventSubscriber` are defined in `dgbit_services/__init__.py`. See that module for the current API; the related publish/dispatch helpers used by the API service live in `dgbit_services/events.py`.
+The backtest worker uses `EventPublisher` to send job status changes to the
+API subscriber on `NNG_EVENT_ADDRESS`. The API also delivers job creation
+and cancellation locally. See the [WebSocket reference](../api/websocket.md)
+for the events exposed to clients.
 
-### Topic Hierarchy
-
-```
-job.created
-job.started
-job.completed
-job.failed
-
-trade.entered
-trade.exited
-trade.updated
-
-signal.generated
-
-system.health
-system.alert
-```
+The general service bus uses its own socket. Keep its address separate from
+the worker publisher to avoid two processes binding the same socket.
 
 ## Job Queue (PUSH/PULL)
 
@@ -189,7 +177,8 @@ Multiple workers can pull from the same queue:
 | Socket | Address | Pattern |
 |--------|---------|---------|
 | Command | `ipc:///tmp/dgbit_cmd.ipc` | REQ/REP |
-| Event | `ipc:///tmp/dgbit_evt.ipc` | PUB/SUB |
+| General events | `ipc:///tmp/dgbit_evt.ipc` | PUB/SUB |
+| Backtest worker events | `ipc:///tmp/dgbit_events.ipc` | PUB/SUB |
 | Queue | `ipc:///tmp/dgbit_queue.ipc` | PUSH/PULL |
 | Data | `ipc:///tmp/dgbit_data.ipc` | REQ/REP |
 
@@ -197,7 +186,7 @@ Configure via environment variables:
 
 ```env
 NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_evt.ipc
+NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
 NNG_JOB_QUEUE_ADDRESS=ipc:///tmp/dgbit_queue.ipc
 ```
 

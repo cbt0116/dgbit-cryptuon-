@@ -26,8 +26,11 @@ cp dgbit-api/.env.example dgbit-api/.env
 | `BYBIT_API_SECRET` | `bybit_api_secret` | `""` |
 | `BYBIT_TESTNET` | `bybit_testnet` | `true` |
 
-!!! note "Defaults differ between Settings and docker-compose"
-    The default NNG addresses in `Settings` use `dgbit_commands.ipc` / `dgbit_events.ipc`, while `docker-compose.yml` exports `dgbit_cmd.ipc` / `dgbit_evt.ipc`. Set both ends to the same address when wiring custom deployments.
+!!! note "Match the API and worker addresses"
+    Use the same command and event addresses in both processes. The default
+    command socket is `dgbit_commands.ipc` and Compose uses `dgbit_cmd.ipc`.
+    Both use `dgbit_events.ipc` for worker job updates. Reserve a separate
+    address for the general service bus.
 
 ### Variables read elsewhere
 
@@ -51,7 +54,7 @@ DEFAULT_INTERVAL=15
 
 # Service bus
 NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_evt.ipc
+NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
 ```
 
 ## Getting Bybit API Keys

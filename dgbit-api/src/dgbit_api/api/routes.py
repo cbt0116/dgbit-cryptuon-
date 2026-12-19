@@ -1,17 +1,20 @@
+import asyncio
 
+from anyio import create_task_group
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import get_logger
 from dgbit_api.db.models import BacktestPayloadSchema, JobStatus, JobType
+from dgbit_api.infra.job_events import subscribe
 from dgbit_api.infra.messaging import get_api_client
 from dgbit_api.services.job_service import JobService
 from dgbit_data.adapters.base import Interval as AdapterInterval
 from dgbit_data.models import Interval
 
 # Import service bus clients
-from dgbit_services import DataServiceClient
+from dgbit_services import DataServiceClient, Event
 from dgbit_services.data import get_data_api_helper
 from dgbit_services.execution import ExecutionClient
 from dgbit_services.strategy import StrategyClient
@@ -115,8 +118,6 @@ async def schedule_backtest(request: BacktestRequest) -> dict:
     # Dispatch to worker via NNG
     try:
         client = get_api_client()
-        await client.connect()
-
         message = {
             "job_uuid": job.uuid,
             "payload": payload,
@@ -179,9 +180,7 @@ async def cancel_job(job_uuid: str) -> dict:
     if job.status not in [JobStatus.PENDING.value, JobStatus.RUNNING.value]:
         raise HTTPException(status_code=400, detail=f"Cannot cancel job in {job.status} status")
 
-    # Update job status - in a real app, you'd also signal the worker to stop
-    job.status = JobStatus.CANCELLED.value
-    await job.save()
+    await JobService.mark_cancelled(job)
 
     return {"job_id": job_uuid, "status": JobStatus.CANCELLED.value}
 
@@ -346,76 +345,53 @@ def ping_execution() -> dict:
 # WebSocket Endpoints for Real-time Updates
 # =============================================================================
 
-class ConnectionManager:
-    """Manage WebSocket connections."""
+async def _stream_jobs(websocket: WebSocket, job_uuid: str | None = None) -> None:
+    """Give each connection one writer and a bounded queue of live updates."""
+    outgoing: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=64)
 
-    def __init__(self):
-        self.active_connections: list[WebSocket] = []
+    def enqueue(event: Event) -> None:
+        if job_uuid is not None and event.data["job_id"] != job_uuid:
+            return
+        if outgoing.full():
+            outgoing.get_nowait()  # A slow client should still see the latest status.
+        outgoing.put_nowait({
+            "type": event.event_type,
+            "timestamp": event.timestamp.isoformat(),
+            "payload": event.data,
+        })
 
-    async def connect(self, websocket: WebSocket):
+    # Register before accepting so a POST immediately after the handshake is visible.
+    with subscribe(enqueue):
         await websocket.accept()
-        self.active_connections.append(websocket)
+        if job_uuid is not None:
+            await websocket.send_json({
+                "type": "subscribed", "job_uuid": job_uuid, "message": "Subscribed to job updates",
+            })
 
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
+        async with create_task_group() as tasks:
+            async def send_updates() -> None:
+                try:
+                    while True:
+                        await websocket.send_json(await outgoing.get())
+                except (WebSocketDisconnect, OSError):
+                    tasks.cancel_scope.cancel()
 
-    async def send_message(self, message: dict, websocket: WebSocket = None):
-        """Send message to specific client or all clients."""
-        if websocket:
-            if websocket in self.active_connections:
-                await websocket.send_json(message)
-        else:
-            for connection in self.active_connections:
-                await connection.send_json(message)
-
-
-manager = ConnectionManager()
+            tasks.start_soon(send_updates)
+            async for text in websocket.iter_text():
+                if job_uuid is None:
+                    await outgoing.put({"type": "ping", "received": text})
+                else:
+                    await outgoing.put({"type": "ack", "job_uuid": job_uuid})
+            tasks.cancel_scope.cancel()
 
 
 @router.websocket("/ws/events")
-async def websocket_events(websocket: WebSocket):
-    """
-    WebSocket endpoint for real-time event streaming.
-
-    Subscribe to receive events:
-    - job.created
-    - job.started
-    - job.completed
-    - job.failed
-    - trade.executed
-    """
-    await manager.connect(websocket)
-    try:
-        while True:
-            # Keep connection alive, receive any client messages
-            data = await websocket.receive_text()
-            # Echo back for ping/pong or handle subscriptions
-            await websocket.send_json({"type": "ping", "received": data})
-    except WebSocketDisconnect:
-        manager.disconnect(websocket)
+async def websocket_events(websocket: WebSocket) -> None:
+    """Stream live job status events for all jobs."""
+    await _stream_jobs(websocket)
 
 
 @router.websocket("/ws/jobs/{job_uuid}")
-async def websocket_job_updates(websocket: WebSocket, job_uuid: str):
-    """
-    WebSocket endpoint for job-specific updates.
-
-    Subscribe to receive updates for a specific job.
-    """
-    await manager.connect(websocket)
-    try:
-        # Send initial confirmation
-        await websocket.send_json({
-            "type": "subscribed",
-            "job_uuid": job_uuid,
-            "message": "Subscribed to job updates"
-        })
-
-        while True:
-            await websocket.receive_text()
-            # Handle client messages (ping, unsubscribe, etc.)
-            await websocket.send_json({"type": "ack", "job_uuid": job_uuid})
-    except WebSocketDisconnect:
-        manager.disconnect(websocket)
-
+async def websocket_job_updates(websocket: WebSocket, job_uuid: str) -> None:
+    """Stream only status changes for the subscribed job UUID."""
+    await _stream_jobs(websocket, job_uuid)
