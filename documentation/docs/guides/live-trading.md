@@ -110,32 +110,22 @@ for pos in positions:
     print(f"{pos['symbol']}: {pos['side']} {pos['quantity']}")
 ```
 
-### WebSocket Events
+### Paper trade events
 
-Subscribe to real-time updates:
+With the [paper CLI](https://github.com/cryptuon/dgbit/pull/67) and API
+running on the same host, connect to `ws://127.0.0.1:8000/api/ws/paper`.
+The API subscribes to the paper publisher at `tcp://127.0.0.1:15631` for
+the lifetime of the WebSocket. Keep the API on localhost. This endpoint
+has no authentication. No keys are required.
 
-```python
-import asyncio
-import websockets
-import json
+Each message contains `event_type` (`trade.entered` or `trade.exited`),
+`source` (`paper`), the UTC candle `timestamp` and `data` with the symbol,
+position side, base quantity, price, fee, realised capital and exit type.
+For entries the exit type is null. Exits carry `take_profit` or `stop_loss`.
 
-async def monitor_trades():
-    uri = "ws://localhost:8000/api/ws/events"
-    
-    async with websockets.connect(uri) as ws:
-        while True:
-            message = await ws.recv()
-            event = json.loads(message)
-            
-            if event['type'] == 'trade.entered':
-                print(f"Entered: {event['payload']}")
-            elif event['type'] == 'trade.exited':
-                print(f"Exited: {event['payload']}")
-            elif event['type'] == 'signal.generated':
-                print(f"Signal: {event['payload']}")
-
-asyncio.run(monitor_trades())
-```
+The stream is read-only. It carries simulated fills only and has no
+order commands or history. Check the CLI's JSONL log for missed events.
+Job notifications use separate WebSocket routes.
 
 ## Risk Management
 
