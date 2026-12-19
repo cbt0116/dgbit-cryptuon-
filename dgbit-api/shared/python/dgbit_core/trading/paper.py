@@ -74,10 +74,12 @@ class PaperTrader:
                 data={
                     "symbol": self.symbol,
                     "side": position.side.value,
-                    "quantity": position.quantity,
-                    "fee": fee,
-                    "price": position.entry_price if position.is_open else position.exit_price,
-                    "capital": self.capital,
+                    "quantity": float(position.quantity),
+                    "fee": float(fee),
+                    "price": float(
+                        position.entry_price if position.is_open else position.exit_price
+                    ),
+                    "capital": float(self.capital),
                     "exit_type": reason,
                 },
             )
@@ -129,7 +131,7 @@ class PaperTrader:
             raise ValueError("Invalid position budget")
         if not budget:
             return
-        price = bar.close * (1 + self.slippage if long else 1 - self.slippage)
+        price = float(bar.close) * (1 + self.slippage if long else 1 - self.slippage)
         target, stop = self.strategy.calculate_exit_prices(price, direction)
         quantity = budget / price
         fee = await self._fill(long, price, quantity)

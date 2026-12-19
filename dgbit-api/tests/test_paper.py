@@ -63,6 +63,10 @@ async def test_bracket_fees_and_bounded_history(side, stop):
     await trader.on_candle(bar(2, 95 if stop or not long else 100, 105 if stop or long else 100))
     assert len(trader.history) == 2 and trader.position is None
     assert [e.event_type for e in events] == ["trade.entered", "trade.exited"]
+    # Integer candles can supply NumPy scalars. Both fills must cross the JSON bus.
+    assert [json.loads(e.to_bytes())["data"]["price"] for e in events] == [
+        e.data["price"] for e in events
+    ]
     assert events[0].data["quantity"] == 5 and events[0].data["fee"] == 0.5
     assert events[1].data["exit_type"] == ("stop_loss" if stop else "take_profit")
     price = (99 if long else 101) if stop else (102 if long else 98)
