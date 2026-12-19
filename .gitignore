@@ -2,6 +2,9 @@
 .env
 __pycache__/
 .pytest_cache/
+.coverage
+.coverage.*
+.hypothesis/
 *.pyc
 *.pyo
 dist/

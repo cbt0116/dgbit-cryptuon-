@@ -4,13 +4,14 @@ Notes for coding agents (and humans) working on dgbit, a Python framework to bac
 
 ## Commands
 
-These match `.github/workflows/test.yml` (Python 3.11 and 3.12):
+These match `.github/workflows/test.yml` on Python 3.11, 3.12 and 3.13.
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"                      # installs dgbit-api/src and dgbit-api/shared/python
 ruff check .                                 # lint (must pass in CI)
-cd dgbit-api && pytest tests/ -v --tb=short  # all tests, offline except a few that skip on network errors
+cd dgbit-api && pytest tests/ -v --tb=short --disable-socket --allow-unix-socket \
+  --cov=dgbit_api --cov=dgbit_services --cov=dgbit_data --cov=dgbit_core --cov-report=term-missing
 pytest tests/test_bybit_v5.py                # one file
 mypy dgbit-api/src --ignore-missing-imports  # informational only; CI ignores the result
 ```
