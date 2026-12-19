@@ -48,8 +48,8 @@ The returned DataFrame has columns `timestamp, open, high, low, close, volume, t
 |-----------|------|---------|-------------|
 | `symbol` | str | Required | Trading pair (e.g. `"BTCUSDT"`) |
 | `interval` | str | `"1"` | Candle interval |
-| `lookback_hours` | int | `24` | Used to derive `limit` |
-| `limit` | int | `1000` | Capped at `min(1000, lookback_hours * 60)` and Bybit's per-request maximum of 1000 |
+| `lookback_hours` | int | `24` | Legacy count of `lookback_hours * 60` candles when `limit` is omitted |
+| `limit` | int or None | `None` | A positive candle count takes precedence over `lookback_hours`. Each request fetches at most 1000 candles. |
 
 The fetcher always calls the spot `get_kline` endpoint (`category="spot"`).
 

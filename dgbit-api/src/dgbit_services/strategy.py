@@ -12,14 +12,20 @@ import asyncio
 import json
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
+import numpy as np
 import pynng
 from loguru import logger
 
+from dgbit_core.data.fetcher import BybitDataSource, DataSource
 from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
+from dgbit_core.trading.examples import MACrossoverStrategy
+from dgbit_core.trading.strategy import BaseStrategy, TradeDirection
+from dgbit_core.trading.strategy import strategy_registry as core_registry
 from dgbit_services.base import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
+from dgbit_services.events import EventBus
 
 
 @dataclass
@@ -59,61 +65,26 @@ class StrategyMetrics:
     last_updated: datetime = field(default_factory=datetime.utcnow)
 
 
-class StrategyInterface:
-    """Abstract interface for strategies."""
-
-    @property
-    def name(self) -> str:
-        """Return strategy name."""
-        raise NotImplementedError
-
-    @property
-    def version(self) -> str:
-        """Return strategy version."""
-        return "0.1.0"
-
-    def generate_signal(self, data: Any) -> Signal:
-        """Generate a trading signal from market data."""
-        raise NotImplementedError
-
-    def train(self, data: Any) -> None:
-        """Train the strategy if needed."""
-        pass
-
-    def get_parameters(self) -> dict[str, Any]:
-        """Return strategy parameters."""
-        return {}
-
-    def validate_parameters(self, params: dict[str, Any]) -> bool:
-        """Validate strategy parameters."""
-        return True
+# Retain the public service import while using the core strategy contract.
+StrategyInterface = BaseStrategy
 
 
 class StrategyRegistry:
-    """
-    Registry for strategies with dynamic loading.
-    """
+    """Service view of the core registry, tracking explicitly created instances."""
 
-    def __init__(self):
-        self._strategies: dict[str, type[StrategyInterface]] = {}
-        self._instances: dict[str, StrategyInterface] = {}
+    def __init__(self) -> None:
+        self._instances: dict[str, BaseStrategy] = {}
 
-    def register(self, strategy_class: type[StrategyInterface]):
-        """Register a strategy class."""
-        self._strategies[strategy_class.name] = strategy_class
-        logger.info(f"Registered strategy: {strategy_class.name}")
+    def register(self, strategy_class: type[BaseStrategy]) -> type[BaseStrategy]:
+        return core_registry.register(strategy_class)
 
-    def get(self, name: str) -> type[StrategyInterface] | None:
-        """Get a strategy class by name."""
-        return self._strategies.get(name)
+    def get(self, name: str) -> type[BaseStrategy] | None:
+        return core_registry.get(name)
 
-    def create(self, name: str, config: StrategyConfig) -> StrategyInterface:
-        """Create a strategy instance."""
-        strategy_class = self._strategies.get(name)
-        if not strategy_class:
-            raise ValueError(f"Unknown strategy: {name}")
-
-        instance = strategy_class()
+    def create(self, name: str, config: StrategyConfig | None = None) -> BaseStrategy:
+        if config is None:
+            return core_registry.create(name)
+        instance = core_registry.create(name, **config.parameters)
         self._instances[f"{name}_{id(instance)}"] = instance
         return instance
 
@@ -122,10 +93,10 @@ class StrategyRegistry:
         return [
             {
                 "name": name,
-                "version": cls.version,
-                "parameters": cls().get_parameters() if hasattr(cls, 'get_parameters') else {},
+                "version": metadata.version,
+                "parameters": metadata.parameters,
             }
-            for name, cls in self._strategies.items()
+            for name, metadata in core_registry.list_strategies().items()
         ]
 
     def list_instances(self) -> list[str]:
@@ -151,6 +122,7 @@ class StrategyService(ServiceBase):
         self,
         name: str = "strategy_service",
         address: str = "ipc:///tmp/dgbit_strategy.ipc",
+        data_source: DataSource | None = None,
     ):
         super().__init__(
             name=name,
@@ -163,32 +135,43 @@ class StrategyService(ServiceBase):
         self._running = False
         self._strategy_registry = strategy_registry
         self._metrics: dict[str, StrategyMetrics] = {}
+        self._data_source = data_source
+        self._event_bus = EventBus()
 
-        # Register built-in strategies
-        self._register_builtin_strategies()
+    def _evaluate(self, strategy_name: str, symbol: str) -> tuple[bool, Signal]:
+        """Fetch public candles and ask the registered strategy for one decision."""
+        strategy = self._strategy_registry.create(strategy_name)
+        if self._data_source is None:
+            self._data_source = BybitDataSource()
+        candles = self._data_source.fetch_klines(symbol=symbol, interval="1")
+        if candles is None or candles.empty:
+            raise ValueError(f"No candles available for {symbol}")
+        values = candles[["open", "high", "low", "close", "volume"]]
+        if not np.isfinite(values.to_numpy()).all() or (candles["close"] <= 0).any():
+            raise ValueError(f"Invalid candle data for {symbol}")
+        # A missing rolling average can otherwise be clamped to a confidence of 1.
+        if isinstance(strategy, MACrossoverStrategy):
+            required = max(strategy.fast_period, strategy.slow_period)
+            if len(candles) < required:
+                raise ValueError(f"{strategy_name} needs at least {required} candles")
 
-    def _register_builtin_strategies(self):
-        """Register built-in strategies."""
-        from dgbit_core.trading.strategy import BaseStrategy
+        should_enter, value, direction = strategy.should_enter(candles)
+        if not isinstance(should_enter, (bool, np.bool_)):
+            raise ValueError("Strategy must return a boolean entry decision")
+        confidence = float(value)
+        if not 0.0 <= confidence <= 1.0:
+            raise ValueError("Strategy confidence must be between 0 and 1")
+        direction = TradeDirection(direction)
+        if should_enter and direction == TradeDirection.BOTH:
+            raise ValueError("Strategy must choose long or short for an entry")
 
-        # Register wavelet strategy
-        class WaveletWrapper(BaseStrategy, StrategyInterface):
-            @property
-            def name(self):
-                return "wavelet_reversal"
-
-            def generate_signal(self, data):
-                signal_value = super().generate_signal(data)
-                from dgbit_core.trading.strategy import TradeDirection
-                return Signal(
-                    strategy_name=self.name,
-                    symbol=data.iloc[0]['symbol'] if 'symbol' in data.columns else 'UNKNOWN',
-                    direction=TradeDirection.LONG.value,
-                    confidence=signal_value,
-                    timestamp=datetime.utcnow(),
-                )
-
-        self._strategy_registry.register(WaveletWrapper)
+        return bool(should_enter), Signal(
+            strategy_name=strategy_name,
+            symbol=symbol,
+            direction=direction.value,
+            confidence=confidence,
+            timestamp=datetime.now(UTC),
+        )
 
     async def start(self):
         """Start the strategy service."""
@@ -200,9 +183,7 @@ class StrategyService(ServiceBase):
         registry.register(self)
 
         # Publish startup event
-        from dgbit_services.events import EventBus
-        bus = EventBus()
-        bus.publish_sync(EventType.SERVICE_STARTED.value, {
+        self._event_bus.publish_sync(EventType.SERVICE_STARTED.value, {
             "service": self.name,
             "address": self._address,
         }, source=self.name)
@@ -236,6 +217,7 @@ class StrategyService(ServiceBase):
             self._socket.close()
             self._socket = None
 
+        self._event_bus.close()
         logger.info("Strategy service stopped")
 
     async def handle_command(self, message: Message) -> dict[str, Any]:
@@ -253,7 +235,7 @@ class StrategyService(ServiceBase):
             try:
                 config = StrategyConfig(
                     strategy_name=payload["strategy_name"],
-                    parameters=payload.get("parameters", {}),
+                    parameters=payload.get("parameters") or {},
                     capital=payload.get("capital", 10000.0),
                 )
                 instance = self._strategy_registry.create(config.strategy_name, config)
@@ -266,40 +248,24 @@ class StrategyService(ServiceBase):
 
         elif command == "generate_signal":
             try:
-                strategy_name = payload["strategy_name"]
-                strategy_class = self._strategy_registry.get(strategy_name)
-
-                if not strategy_class:
-                    return {"success": False, "error": f"Unknown strategy: {strategy_name}"}
-
-                # Create strategy instance
-                instance = strategy_class()
-
-                # Generate signal (data would come from Data Service)
-                # For now, return a placeholder
-                signal = Signal(
-                    strategy_name=strategy_name,
-                    symbol=payload.get("symbol", "BTCUSDT"),
-                    direction="long",
-                    confidence=0.5,
-                    timestamp=datetime.utcnow(),
+                should_enter, signal = await asyncio.to_thread(
+                    self._evaluate, payload["strategy_name"], payload.get("symbol", "BTCUSDT"),
                 )
 
-                # Publish signal event
-                from dgbit_services.events import EventBus
-                bus = EventBus()
-                bus.publish_sync(EventType.TRADE_SIGNAL.value, {
-                    "strategy": strategy_name,
-                    "symbol": signal.symbol,
-                    "direction": signal.direction,
-                    "confidence": signal.confidence,
-                }, source=self.name)
+                if should_enter:
+                    self._event_bus.publish_sync(EventType.TRADE_SIGNAL.value, {
+                        "strategy": signal.strategy_name,
+                        "symbol": signal.symbol,
+                        "direction": signal.direction,
+                        "confidence": signal.confidence,
+                    }, source=self.name)
 
                 return {
                     "success": True,
                     "signal": {
                         "strategy_name": signal.strategy_name,
                         "symbol": signal.symbol,
+                        "should_enter": should_enter,
                         "direction": signal.direction,
                         "confidence": signal.confidence,
                         "timestamp": signal.timestamp.isoformat(),

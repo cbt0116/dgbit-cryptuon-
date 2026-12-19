@@ -11,7 +11,7 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 
 - On `main` before PR #37, the first exit raises `TypeError` in `Position.return_pct`. If a result exists anyway, ask how: a hand-patched backtester, or a run with zero exits (`total_trades == 0`)?
 - Was `bt.strategy` set? `Backtester()` defaults to `WaveletReversalStrategy` whatever the caller meant. Check `type(bt.strategy).__name__` and `bt.strategy.get_config()`.
-- Results from `POST /api/backtests` or the dashboard ignore the requested interval, capital, fee and strategy: every job is the wavelet strategy on 1-minute candles with default config (#27).
+- For REST or dashboard jobs, compare the saved result's strategy, parameters, interval, limit, starting capital and fee with the intended inputs. Workers before the #27 fix ignored these settings. Treat those older runs as wavelet backtests on one-minute candles with default capital and fees.
 
 ## 2. Is the metric what it says?
 
@@ -24,10 +24,10 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 ## 3. What does the simulation assume?
 
 - Every entry uses 100% of capital; `position_size_pct` is ignored.
-- Entry fills at the signal candle's close; exits fill exactly at the take-profit or stop-loss price. When one candle touches both, a long is assumed to hit take-profit first, which is optimistic.
+- Entry fills at the signal candle's close. Exits fill exactly at the take-profit or stop-loss price. Since the #22 fix, a candle touching both levels exits at stop-loss for either side. Earlier versions assumed take-profit first for longs.
 - Fees are a flat `transaction_fee` per side (default 0.1%). No slippage, maker/taker split or funding on perpetuals.
 - With default `take_profit_pct=0.002` and the default fee, a take-profit exit nets about 0%.
-- Shorts: every short exits at take-profit on the next candle, so short win rates are fabricated (#22). `TradeDirection.BOTH` is treated as long.
+- Check the version before trusting short results. Before #22, the backtester could record a short take-profit even when the price never reached the target. Shorts now use the candle high for stops and the low for targets. Entries with `TradeDirection.BOTH` raise `ValueError`.
 
 ## 4. What was the data?
 

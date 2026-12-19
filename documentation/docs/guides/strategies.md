@@ -104,7 +104,9 @@ response = httpx.post(
 print(response.json())
 ```
 
-The response shape is whatever the strategy service returns over the bus; consult `dgbit_services.strategy` for the current schema.
+Check `success` before reading `signal`. The strategy's `should_enter` decision determines
+whether the service publishes a `trade.signal` event. See the
+[signal response fields](../api/rest-api.md#generate-signal) for details.
 
 ### Strategy Registry
 
@@ -132,7 +134,7 @@ strategy = strategy_registry.create(
 | Wavelet Reversal | `REVERSAL` | `LONG` | Wraps `PricePredictor` |
 | MA Crossover | `MOMENTUM` | `LONG` | Configurable MA type |
 | RSI | `MEAN_REVERSION` | `LONG` | Returns 1 at oversold, 0 at overbought |
-| Bollinger Bands | `BREAKOUT` | `BOTH` | Returns 1 at the lower band, 0 at the upper band |
+| Bollinger Bands | `BREAKOUT` | `LONG` | Returns 1 at the lower band, 0 at the upper band |
 
 ## Combining Strategies
 

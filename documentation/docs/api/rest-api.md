@@ -40,7 +40,9 @@ GET /api/health
 
 #### Schedule Backtest
 
-Create a new backtest job.
+Run a backtest on public Bybit spot candles. The worker needs no API keys and uses
+the configured Bybit environment (testnet by default). Each job gets a fresh
+strategy and backtester.
 
 ```http
 POST /api/backtests
@@ -55,29 +57,41 @@ Content-Type: application/json
     "interval": "15",
     "limit": 1000,
     "initial_capital": 10000.0,
-    "transaction_fee": 0.001
+    "transaction_fee": 0.001,
+    "strategy": "rsi",
+    "strategy_params": {"period": 14, "oversold": 30}
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `symbol` | string | No | Trading pair (default: BTCUSDT) |
-| `interval` | string | No | Candle interval in minutes (default: 1) |
-| `limit` | integer | No | Number of candles (default: 1000) |
-| `initial_capital` | number | No | Starting capital (default: 10000.0) |
-| `transaction_fee` | number | No | Fee per trade (default: 0.001) |
+| `interval` | string | No | Bybit interval code such as `"60"` or dashboard label such as `"1h"`. Defaults to `"1"`. |
+| `limit` | integer | No | Positive candle count. Defaults to 1000 and is capped at 1000 per request. |
+| `initial_capital` | number | No | Positive starting capital. Defaults to 10000.0. |
+| `transaction_fee` | number | No | Nonnegative fee fraction per side. Defaults to 0.001. |
+| `strategy` | string | No | Registered strategy name. Defaults to `wavelet_reversal`. |
+| `strategy_params` | object | No | Keyword arguments for the strategy constructor. Defaults to `{}`. |
+
+The built-ins are `wavelet_reversal`, `ma_crossover`, `rsi`, and `bollinger_bands`.
+An unknown strategy returns HTTP 422 before the API creates a job. Register any
+custom strategy in both the API and worker processes.
 
 **Response (worker dispatch succeeded):**
 
 ```json
 {
     "job_id": "550e8400-e29b-41d4-a716-446655440000",
-    "status": "running",
-    "message": "Backtest job dispatched"
+    "status": "completed",
+    "message": "Backtest job completed"
 }
 ```
 
-If the NNG dispatch fails, the API still returns 200 with the job's current status and a `warning` field instead of `message`. Inspect the response to determine whether the worker actually picked the job up.
+The API waits for the worker's reply. A worker error returns `status` set to
+`failed` and an `error`. If dispatch fails, the API returns HTTP 200 with the
+job ID and a `warning`. Use `GET /api/jobs/{job_id}` to inspect the saved job.
+Completed results include the request settings, `metrics` and `trades`. An
+infinite profit factor is represented as JSON `null`.
 
 ---
 
@@ -195,11 +209,18 @@ GET /api/data/klines?symbol=BTCUSDT&interval=1h&limit=100
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `symbol` | string | No | Trading pair (default `BTCUSDT`) |
-| `interval` | string | No | Candle interval string (default `1h`) |
+| `interval` | string | No | Candle interval or native code (default `1h`) |
 | `limit` | integer | No | Number of candles (1-1000, default 100) |
 | `use_cache` | bool | No | Use cached data when available (default `true`) |
 
-The response is whatever `DataServiceClient.get_klines(...)` returns from the data service over NNG; consult `dgbit_services.data` for the exact schema.
+The API accepts `1m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1d`, `1w`, and `1M`.
+The corresponding native codes are `1`, `5`, `15`, `30`, `60`, `240`, `D`, `W`, and `M`.
+Case matters. Use `1m` for a minute and `1M` for a month. Unsupported intervals return HTTP 422.
+
+Both `interval=1h` and `interval=60` use the same cache entry and return `data.interval` as
+`"60"`. On success, `data.records` contains candles in chronological order with UTC
+timestamps, and `data.source` is `live` or `cache`. The exchange may return fewer candles
+than the requested limit. Set `use_cache=false` to bypass both cache reads and writes.
 
 There are two helper endpoints for cache management:
 
@@ -232,7 +253,9 @@ GET /api/data/symbols?exchange=bybit
 GET /api/strategies
 ```
 
-Proxies `StrategyClient.list_strategies()` over NNG; the response is the strategy service's payload (typically the strategy registry serialised by name). Built-in registered strategies are `wavelet_reversal`, `ma_crossover`, `rsi`, and `bollinger_bands`.
+The response includes a `strategies` list with each registered strategy's `name`, `version`,
+and `parameters` schema. The service uses the same registry as the CLI. The built-ins are
+`wavelet_reversal`, `ma_crossover`, `rsi`, and `bollinger_bands`.
 
 #### Generate Signal
 
@@ -240,7 +263,20 @@ Proxies `StrategyClient.list_strategies()` over NNG; the response is the strateg
 POST /api/strategies/{strategy_name}/signal?symbol=BTCUSDT
 ```
 
-The endpoint accepts only the `symbol` query parameter; per-request parameter overrides are not supported through this route in the current build. The response is `StrategyClient.generate_signal(strategy_name, symbol)`'s output.
+The only query parameter is `symbol`, which defaults to `BTCUSDT`. The service fetches
+recent one-minute spot candles directly from Bybit's public API and runs the named
+strategy with its default parameters. It uses the configured Bybit environment
+(testnet by default) and requires no API keys.
+
+On success, `signal` contains `strategy_name`, `symbol`, `should_enter`, `direction`,
+`confidence` and a UTC `timestamp`. The confidence is the strategy's score.
+Check `should_enter` for the decision. A value of `false` is a successful evaluation
+that produces no trade event.
+
+The service publishes `trade.signal` only for an entry with a specific `long` or
+`short` direction. Unknown strategies, missing candles, failed evaluations and
+ambiguous entries return `success: false` with an `error` and publish no signal.
+This endpoint does not place orders.
 
 ---
 

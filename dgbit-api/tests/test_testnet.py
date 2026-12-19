@@ -136,10 +136,6 @@ def test_testnet_service_flags_override_environment(monkeypatch, service_kind, v
 def test_testnet_worker_passes_settings_to_fetcher(monkeypatch, value, expected):
     if value is not None:
         monkeypatch.setenv('BYBIT_TESTNET', value)
-    # The removed TradingStrategy alias is a separate entry-point issue (#21).
-    # Stub it so this test isolates worker environment forwarding.
-    monkeypatch.setattr('dgbit_core.trading.strategy.TradingStrategy', Mock(), raising=False)
-    monkeypatch.setattr('dgbit_api.core.logging.setup_logging', Mock())
     worker = importlib.import_module('dgbit_api.workers.backtest_runner')
     monkeypatch.setattr(worker, 'settings', Settings(_env_file=None))
     monkeypatch.setattr(worker, 'init_db', AsyncMock())
@@ -154,7 +150,7 @@ def test_testnet_worker_passes_settings_to_fetcher(monkeypatch, value, expected)
         asyncio.run(worker.run_backtest_worker())
 
     assert http.call_args.kwargs['testnet'] is expected
-    worker.logger.info.assert_any_call('Bybit environment: %s', 'testnet' if expected else 'mainnet')
+    worker.logger.info.assert_any_call('Bybit environment: {}', 'testnet' if expected else 'mainnet')
 
 
 @pytest.mark.parametrize('testnet', [True, False])

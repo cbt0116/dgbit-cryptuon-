@@ -14,7 +14,6 @@ Commands:
 """
 
 import asyncio
-import json
 import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -23,7 +22,7 @@ import pynng
 from loguru import logger
 
 from dgbit_core.config import resolve_testnet
-from dgbit_data.adapters import AdapterFactory
+from dgbit_data.adapters import AdapterFactory, DataAdapter
 from dgbit_data.adapters.base import ExchangeConfig
 from dgbit_data.cache import CacheManager
 from dgbit_data.models import (
@@ -32,6 +31,7 @@ from dgbit_data.models import (
     GetKlinesRequest,
     GetSymbolsRequest,
     Interval,
+    KlineData,
     ServiceRequest,
     ServiceResponse,
 )
@@ -47,6 +47,15 @@ _INTERVAL_SECONDS = {
     Interval.D1: 86400,
     Interval.W1: 604800,
 }
+
+
+def _utc_ms(value: datetime | None) -> int | None:
+    """Use the same UTC convention as the cache for naive bounds."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return int(value.timestamp() * 1000)
 
 
 def _backfill_end(start: datetime, end: datetime, interval: Interval) -> datetime:
@@ -113,81 +122,58 @@ class DataService:
         logger.info("Bybit data service environment: {}", "testnet" if self.testnet else "mainnet")
 
         self.cache_manager = CacheManager(cache_dir)
-        self.adapters: dict[Exchange, Any] = {}
+        self.adapters: dict[Exchange, DataAdapter] = {}
         self._socket: pynng.Rep0 | None = None
 
-    def _get_adapter(self, exchange: Exchange):
+    def _get_adapter(self, exchange: Exchange) -> DataAdapter:
         """Get or create adapter for exchange."""
         if exchange not in self.adapters:
-            self.adapters[exchange] = AdapterFactory.create(
+            self.adapters[exchange] = AdapterFactory.create_data_adapter(
                 exchange.value,
                 config=ExchangeConfig(
                     api_key=self.api_key,
                     api_secret=self.api_secret,
                     testnet=self.testnet,
                 ),
-                mode="data",
             )
         return self.adapters[exchange]
+
+    def _fetch_klines(
+        self,
+        request: GetKlinesRequest | BackfillRequest,
+        start_time: datetime | None,
+        end_time: datetime | None,
+        limit: int,
+    ) -> KlineData:
+        adapter = self._get_adapter(request.exchange)
+        candles = adapter.get_klines(
+            symbol=request.symbol,
+            interval=request.interval.to_adapter(),
+            start_time=_utc_ms(start_time),
+            end_time=_utc_ms(end_time),
+            limit=limit,
+        )
+        return KlineData.from_adapter(candles)
 
     def handle_get_klines(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle GET_KLINES command."""
         try:
             request = GetKlinesRequest(**payload)
 
-            # Check cache first if allowed
+            klines = None
             if request.use_cache and not request.force_refresh:
-                cached = self.cache_manager.get(
-                    symbol=request.symbol,
-                    exchange=request.exchange,
-                    interval=request.interval,
-                    start_time=request.start_time,
-                    end_time=request.end_time,
-                    limit=request.limit,
+                klines = self.cache_manager.get_for_request(request)
+
+            if klines is None:
+                klines = self._fetch_klines(
+                    request, request.start_time, request.end_time, request.limit,
                 )
-                if cached and cached.count >= min(request.limit, 100):
-                    logger.info(f"Cache hit for {request.symbol}")
-                    return {
-                        "success": True,
-                        "data": {
-                            "symbol": cached.symbol,
-                            "exchange": cached.exchange.value,
-                            "interval": cached.interval.value,
-                            "start_time": cached.start_time.isoformat(),
-                            "end_time": cached.end_time.isoformat(),
-                            "count": cached.count,
-                            "source": cached.source.value,
-                            "records": [k.model_dump() for k in cached.data],
-                        }
-                    }
+                if request.use_cache:
+                    self.cache_manager.save(klines, request=request)
 
-            # Fetch from exchange
-            adapter = self._get_adapter(request.exchange)
-            kline_data = adapter.get_klines(
-                symbol=request.symbol,
-                interval=request.interval,
-                start_time=request.start_time,
-                end_time=request.end_time,
-                limit=request.limit,
-            )
-
-            # Cache the result
-            if request.use_cache:
-                self.cache_manager.save(kline_data)
-
-            return {
-                "success": True,
-                "data": {
-                    "symbol": kline_data.symbol,
-                    "exchange": kline_data.exchange.value,
-                    "interval": kline_data.interval.value,
-                    "start_time": kline_data.start_time.isoformat(),
-                    "end_time": kline_data.end_time.isoformat(),
-                    "count": kline_data.count,
-                    "source": kline_data.source.value,
-                    "records": [k.model_dump() for k in kline_data.data],
-                }
-            }
+            data = klines.model_dump(mode="json", exclude={"cached_at"})
+            data["records"] = data.pop("data")
+            return {"success": True, "data": data}
 
         except Exception as e:
             logger.error(f"Error fetching klines: {e}")
@@ -235,20 +221,13 @@ class DataService:
         """Handle BACKFILL command."""
         try:
             request = BackfillRequest(**payload)
-            adapter = self._get_adapter(request.exchange)
 
             total_records = 0
             batches = 0
             current_start = request.start_time
             while current_start <= request.end_time:
                 batch_end = _backfill_end(current_start, request.end_time, request.interval)
-                kline_data = adapter.get_klines(
-                    symbol=request.symbol,
-                    interval=request.interval,
-                    start_time=current_start,
-                    end_time=batch_end,
-                    limit=_BATCH_LIMIT,
-                )
+                kline_data = self._fetch_klines(request, current_start, batch_end, _BATCH_LIMIT)
 
                 if request.replace_existing and batches == 0:
                     self.cache_manager.delete(
@@ -367,6 +346,12 @@ class DataService:
                 error=str(e),
             )
 
+    def handle_message(self, message: bytes) -> bytes:
+        """Decode one NNG request and serialize the reply, including timestamps."""
+        request = ServiceRequest.model_validate_json(message)
+        logger.debug(f"Received command: {request.command}")
+        return self.handle_command(request).model_dump_json().encode("utf-8")
+
     async def run(self):
         """Run the data service."""
         import os
@@ -380,21 +365,8 @@ class DataService:
 
         try:
             while True:
-                # Receive request
                 message = self._socket.recv()
-                request_dict = json.loads(message.decode("utf-8"))
-
-                # Parse request
-                request = ServiceRequest(**request_dict)
-
-                logger.debug(f"Received command: {request.command}")
-
-                # Handle command
-                response = self.handle_command(request)
-
-                # Send response
-                response_data = response.model_dump()
-                self._socket.send(json.dumps(response_data).encode("utf-8"))
+                self._socket.send(self.handle_message(message))
 
         except asyncio.CancelledError:
             logger.info("Data service shutdown requested")
