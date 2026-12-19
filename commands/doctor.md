@@ -6,7 +6,7 @@ allowed-tools: Bash(dgbit --help), Bash(python -c:*), Bash(python3 -c:*)
 Check the dgbit setup and report each step as ok or failed, with the fix for anything that failed. Do not fetch data, start services, place orders, or read or print any API key or secret.
 
 1. Run `dgbit --help`. If the command is missing, the fix is `pip install dgbit` (Python 3.11+), or `pip install -e ".[dev]"` from a clone of https://github.com/cryptuon/dgbit. Stop here if it is missing.
-2. Run `python -c "import dgbit_core.trading as t; print(sorted(t.list_available_strategies()))"`. Expect `bollinger_bands`, `ma_crossover`, `rsi` and `wavelet_reversal`. (`dgbit strategy list` prints nothing on current releases, issue #20; that is not a setup problem.)
+2. Run `python -c "import dgbit_core.trading as t; print(sorted(t.list_available_strategies()))"`. Expect `bollinger_bands`, `ma_crossover`, `rsi` and `wavelet_reversal`.
 3. Run an offline backtest on synthetic candles; it writes no files:
 
    ```sh

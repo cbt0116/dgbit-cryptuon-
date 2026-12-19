@@ -79,9 +79,9 @@ RSIStrategy(
 ### Signal logic
 
 1. Compute RSI over `period` bars.
-2. If `rsi <= oversold` return `0.0`; if `rsi >= overbought` return `1.0`; otherwise linearly interpolate between them.
+2. If `rsi <= oversold` return `1.0`; if `rsi >= overbought` return `0.0`; otherwise linearly interpolate between them (`(overbought - rsi) / (overbought - oversold)`).
 
-So lower values mean "oversold / buy candidate" and higher values mean "overbought / sell candidate" — the opposite convention from the wavelet and Bollinger strategies. Compose accordingly.
+So higher values mean "oversold / buy candidate", the same convention as the other built-in strategies: a higher signal is a stronger case to enter in `default_direction` (`LONG`).
 
 ## Bollinger Bands Strategy
 
@@ -106,7 +106,9 @@ The keyword is `std_dev`, not `num_std`. There is **no** `mode` parameter; the s
 
 1. Compute the `period`-SMA (middle band) and rolling standard deviation.
 2. Upper band = middle + `std_dev * std`, lower band = middle - `std_dev * std`.
-3. Signal = clamp(`(close - lower) / (upper - lower)`, 0.0, 1.0); equal upper/lower bands return `0.5`.
+3. Position = clamp(`(close - lower) / (upper - lower)`, 0.0, 1.0); signal = `1.0 - position`, so the lower band (oversold) gives `1.0` and the upper band gives `0.0`. Equal upper/lower bands return `0.5`.
+
+`default_direction` is `BOTH`, which the backtester currently treats as long (#22), so the strategy buys near the lower band and does not short the upper band.
 
 ## Registry helpers
 
@@ -128,4 +130,4 @@ schema = strategy_registry.get_params_schema("rsi")
 
 ## Combining strategies
 
-There is no built-in composite strategy. Compose manually by calling `generate_signal` on each instance and combining the results. Note the inverted convention of the RSI strategy when doing so.
+There is no built-in composite strategy. Compose manually by calling `generate_signal` on each instance and combining the results. All built-in strategies use the same convention: a higher signal is a stronger case to enter in the strategy's `default_direction`.

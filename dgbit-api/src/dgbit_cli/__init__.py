@@ -209,7 +209,7 @@ def data_klines(ctx, symbol, exchange, interval, limit, output):
                 click.echo(f"  {k.timestamp.strftime('%Y-%m-%d %H:%M')} | O: {k.open:.2f} H: {k.high:.2f} L: {k.low:.2f} C: {k.close:.2f} V: {k.volume:.2f}")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 @data_cmd.command(name="tickers")
@@ -235,7 +235,7 @@ def data_tickers(ctx, exchange, symbol):
             click.echo(f"  {t.symbol}: ${t.price:,.2f} (24h: {t.change_24h:+.2f}%)")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 @data_cmd.command(name="symbols")
@@ -262,7 +262,7 @@ def data_symbols(ctx, exchange):
             click.echo(f"  ... and {len(symbols) - 20} more")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 # =============================================================================
@@ -279,10 +279,10 @@ def strategy_cmd():
 @click.pass_context
 def strategy_list(ctx):
     """List available strategies"""
-    from dgbit_core.trading.strategy import StrategyRegistry
+    # Importing the package registers the example strategies.
+    from dgbit_core.trading import strategy_registry
 
-    registry = StrategyRegistry()
-    strategies = registry.list_strategies()
+    strategies = strategy_registry.list_strategies()
 
     click.echo("Available Strategies:")
     click.echo("-" * 60)
@@ -295,24 +295,23 @@ def strategy_list(ctx):
 @click.pass_context
 def strategy_info(ctx, name):
     """Show strategy information"""
-    from dgbit_core.trading.strategy import StrategyRegistry
+    from dgbit_core.trading import strategy_registry
 
+    strategy_class = strategy_registry.get(name)
+    if strategy_class is None:
+        available = ", ".join(sorted(strategy_registry.list_strategies()))
+        raise click.ClickException(f"Unknown strategy: {name}. Available: {available}")
     try:
-        registry = StrategyRegistry()
-        strategy_class = registry.get(name)
-        if strategy_class:
-            metadata = strategy_class.metadata
-            click.echo(f"Strategy: {metadata.name}")
-            click.echo(f"  Version: {metadata.version}")
-            click.echo(f"  Description: {metadata.description}")
-            click.echo("  Parameters:")
-            for param, info in metadata.parameters_schema.items():
-                click.echo(f"    {param}: {info}")
-        else:
-            click.echo(f"Unknown strategy: {name}")
+        metadata = strategy_class.metadata
+        click.echo(f"Strategy: {metadata.name}")
+        click.echo(f"  Version: {metadata.version}")
+        click.echo(f"  Description: {metadata.description}")
+        click.echo("  Parameters:")
+        for param, info in metadata.parameters.items():
+            click.echo(f"    {param}: {info}")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 @strategy_cmd.command(name="signal")
@@ -324,13 +323,12 @@ def strategy_signal(ctx, strategy_name, symbol, data):
     """Generate a trading signal"""
     import pandas as pd
 
-    from dgbit_core.trading.strategy import StrategyRegistry
+    from dgbit_core.trading import strategy_registry
 
     click.echo(f"Generating signal for {strategy_name} on {symbol}...")
 
     try:
-        registry = StrategyRegistry()
-        strategy = registry.create(strategy_name, {})
+        strategy = strategy_registry.create(strategy_name)
 
         if data:
             df = pd.read_csv(data)
@@ -365,7 +363,7 @@ def strategy_signal(ctx, strategy_name, symbol, data):
         click.echo(f"Direction: {direction.value}")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 # =============================================================================
@@ -471,13 +469,19 @@ def trade_cmd():
 @click.argument("quantity", type=float)
 @click.option("--price", "-p", type=float, help="Limit price")
 @click.option("--exchange", "-e", type=click.Choice(["bybit", "binance", "coinbase", "okx"]), default="bybit")
-@click.option("--type", "-t", type=click.Choice(["market", "limit", "stop"]), default="market")
+@click.option(
+    "--type", "-t", "order_type", type=click.Choice(["market", "limit", "stop"]), default="market"
+)
 @click.pass_context
 def trade_order(ctx, side, symbol, quantity, price, exchange, order_type):
     """Create an order"""
     from dgbit_data.adapters import AdapterFactory, Exchange, ExchangeConfig
     from dgbit_data.adapters.base import OrderType as OType
     from dgbit_data.adapters.base import Side as OrderSide
+
+    if order_type == "stop":
+        # Stop orders used to go out as LIMIT orders. Refuse them until they are supported.
+        raise click.ClickException("Stop orders are not supported yet; use market or limit")
 
     click.echo(f"Creating {order_type} {side} order...")
     click.echo(f"  Symbol: {symbol}")
@@ -504,7 +508,7 @@ def trade_order(ctx, side, symbol, quantity, price, exchange, order_type):
         click.echo(f"  Status: {order.status.value}")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 @trade_cmd.command(name="positions")
@@ -537,7 +541,7 @@ def trade_positions(ctx, exchange):
             click.echo("No open positions")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 @trade_cmd.command(name="balance")
@@ -563,7 +567,7 @@ def trade_balance(ctx, exchange):
             click.echo(f"  {asset}: {amount:.8f}")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 # =============================================================================
@@ -597,7 +601,7 @@ def job_list(ctx, status, limit):
             click.echo(f"  {job.uuid} | {job.job_type} | {job.status} | {job.created_at}")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 @job_cmd.command(name="status")
@@ -625,7 +629,7 @@ def job_status(ctx, job_id):
             click.echo(f"Job not found: {job_id}")
 
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        raise click.ClickException(str(e)) from e
 
 
 # =============================================================================

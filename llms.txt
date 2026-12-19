@@ -30,7 +30,6 @@
 ## Known limits
 
 - `Backtester.run` crashes on the first exit on `main` (fix in PR #37): https://github.com/cryptuon/dgbit/pull/37
-- `dgbit backtest run` and `dgbit strategy list/info/signal` are broken: https://github.com/cryptuon/dgbit/issues/19, https://github.com/cryptuon/dgbit/issues/20
 - Backtester modelling problems (100% sizing, optimistic intrabar fills, flat fees, realised-capital-only drawdown, shorts): https://github.com/cryptuon/dgbit/issues/32
 - Maximum drawdown uses the running equity peak; versions before the #24 fix used the global peak: https://github.com/cryptuon/dgbit/issues/24
 - REST backtest jobs ignore strategy and settings: https://github.com/cryptuon/dgbit/issues/27

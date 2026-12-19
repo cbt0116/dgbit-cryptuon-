@@ -118,8 +118,6 @@ These affect what an agent can do today; the skills tell it about each one.
 
 - On `main`, `Backtester.run` crashes on the first exit (fixed in open PR
   [#37](https://github.com/cryptuon/dgbit/pull/37)); `/dgbit:doctor` reports which case you are in.
-- `dgbit backtest run` and `dgbit strategy list` do not work yet
-  ([#19](https://github.com/cryptuon/dgbit/issues/19), [#20](https://github.com/cryptuon/dgbit/issues/20)).
 - Backtests submitted through the REST API ignore the strategy and most settings
   ([#27](https://github.com/cryptuon/dgbit/issues/27)).
 - The backtester's modelling problems (sizing, fills, fees, drawdown, no Sharpe) are collected in

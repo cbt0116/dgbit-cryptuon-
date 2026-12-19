@@ -3,6 +3,7 @@
 import pytest
 
 from dgbit_core.trading.examples import (
+    BollingerBandStrategy,
     MACrossoverStrategy,
     RSIStrategy,
 )
@@ -237,3 +238,54 @@ class TestCustomStrategy:
             # Clean up: remove the custom strategy
             strategy_registry._registry.pop("custom_momentum", None)
             strategy_registry._metadata.pop("custom_momentum", None)
+
+
+def _closes_frame(closes):
+    """OHLCV frame whose close column is ``closes``."""
+    import pandas as pd
+
+    n = len(closes)
+    return pd.DataFrame({
+        "timestamp": pd.date_range("2024-01-01", periods=n, freq="min"),
+        "open": closes,
+        "high": [c + 0.5 for c in closes],
+        "low": [c - 0.5 for c in closes],
+        "close": closes,
+        "volume": [1000.0] * n,
+    })
+
+
+def _choppy(n):
+    """n closes alternating between 100 and 101."""
+    return [100.0 + (i % 2) for i in range(n)]
+
+
+class TestSignalDirection:
+    """Mean-reversion strategies buy oversold markets, not overbought ones (#23)."""
+
+    def test_rsi_enters_long_when_oversold(self):
+        closes = _choppy(15) + [100.0 - i for i in range(1, 16)]
+        should_enter, signal, direction = RSIStrategy().should_enter(_closes_frame(closes))
+        assert bool(should_enter) is True
+        assert signal == 1.0
+        assert direction == TradeDirection.LONG
+
+    def test_rsi_does_not_enter_when_overbought(self):
+        closes = _choppy(15) + [101.0 + i for i in range(1, 16)]
+        should_enter, signal, _ = RSIStrategy().should_enter(_closes_frame(closes))
+        assert bool(should_enter) is False
+        assert signal == 0.0
+
+    def test_bollinger_enters_at_lower_band(self):
+        closes = _choppy(30) + [95.0]
+        strategy = BollingerBandStrategy()
+        should_enter, signal, direction = strategy.should_enter(_closes_frame(closes))
+        assert bool(should_enter) is True
+        assert signal == 1.0
+        assert direction == BollingerBandStrategy.metadata.default_direction
+
+    def test_bollinger_does_not_enter_at_upper_band(self):
+        closes = _choppy(30) + [106.0]
+        should_enter, signal, _ = BollingerBandStrategy().should_enter(_closes_frame(closes))
+        assert bool(should_enter) is False
+        assert signal == 0.0
