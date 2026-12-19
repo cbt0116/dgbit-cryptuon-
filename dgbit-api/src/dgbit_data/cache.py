@@ -28,15 +28,17 @@ def _query_window(request: GetKlinesRequest) -> dict[str, object]:
 class CacheManager:
     """Manages market data cache using Parquet files."""
 
-    def __init__(self, cache_dir: str = "data/cache"):
+    def __init__(self, cache_dir: str = "data/cache", *, create: bool = True):
         """
         Initialize cache manager.
 
         Args:
             cache_dir: Directory for cache files
+            create: Set to False for readers that must leave a missing directory alone.
         """
         self.cache_dir = Path(cache_dir)
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        if create:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._metadata_file = self.cache_dir / "cache_metadata.json"
 
     def _get_cache_path(
