@@ -79,6 +79,21 @@ for trade in result.trades[:5]:
     print(f"{trade.timestamp}: {trade.action} @ {trade.price:.2f}")
 ```
 
+## Entry directions and exit fills
+
+For the three-value `should_enter` result, each entry signal must choose
+`TradeDirection.LONG` or `TradeDirection.SHORT`. If your strategy supports both
+directions, override `should_enter` to select a side for each entry. Returning
+`TradeDirection.BOTH` raises `ValueError` when `should_enter=True` and is allowed
+when `should_enter=False`. Legacy two-value results open longs.
+
+Longs exit at take-profit when the candle high reaches the target, or at stop-loss
+when the low reaches the stop. Shorts exit at take-profit when the low reaches the
+target, or at stop-loss when the high reaches the stop. Exits fill at the configured
+level. When a candle touches both levels, OHLC data cannot establish which came
+first, so the backtester applies the stop-loss for either side. The simulation
+omits gap fills and slippage.
+
 ## Understanding Metrics
 
 ### Win Rate

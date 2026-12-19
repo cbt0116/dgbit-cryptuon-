@@ -300,9 +300,8 @@ strategy_registry.register(RSIStrategy)
 class BollingerBandStrategy(BaseStrategy):
     """Bollinger Bands Breakout Strategy.
 
-    This strategy uses Bollinger Bands to identify price breakouts.
-    When price touches the lower band, it's oversold (buy signal).
-    When price touches the upper band, it's overbought (sell signal).
+    The strategy opens long positions near the lower band. A close at
+    the upper band gives a buy signal of zero.
 
     Parameters:
         period: MA period for bands (default: 20)
@@ -315,7 +314,7 @@ class BollingerBandStrategy(BaseStrategy):
         author="dgbit",
         version="0.1.0",
         signal_type=SignalType.BREAKOUT,
-        default_direction=TradeDirection.BOTH,
+        default_direction=TradeDirection.LONG,
         parameters={
             "period": {
                 "type": "int",

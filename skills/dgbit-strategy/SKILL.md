@@ -55,7 +55,7 @@ strategy_registry.register(Momentum)      # raises ValueError if the name is tak
 - Extra keyword arguments that you do not handle land in `self._extra_params`; they are not attributes. Set every parameter in `__init__`.
 - Use only `data.iloc[-1]` and earlier rows. Do not use `shift(-n)`, centred rolling windows or anything computed on the whole series outside `generate_signal`.
 - Built-in strategies: `wavelet_reversal`, `ma_crossover`, `rsi`, `bollinger_bands`. Importing `dgbit_core.trading` registers them. For all of them a higher signal is a stronger case to enter in `default_direction`; `rsi` and `bollinger_bands` buy oversold markets.
-- Use `TradeDirection.LONG`. Shorts are scored wrongly (every short exits at take-profit on the next candle, #22) and `BOTH` is treated as long.
+- Return `TradeDirection.LONG` or `TradeDirection.SHORT` for each entry. If the default is `BOTH`, override `should_enter` to choose a side. A `BOTH` entry raises `ValueError`. Since the #22 fix, shorts use the high for stops and the low for targets. If a candle touches both levels, stop-loss takes precedence for either side.
 
 ## Get candles
 
@@ -64,10 +64,10 @@ Columns: `timestamp, open, high, low, close, volume`. Either load a CSV the user
 ```python
 from dgbit_core.data.data_fetcher import BybitDataFetcher
 
-df = BybitDataFetcher(testnet=False).get_kline_data("BTCUSDT", interval="60", lookback_hours=1000)
+df = BybitDataFetcher(testnet=False).get_kline_data("BTCUSDT", interval="60", limit=1000)
 ```
 
-- One request, at most 1000 candles; `interval` is Bybit's string (`"1"`, `"5"`, `"60"`, `"240"`, `"D"`). The `limit` argument is ignored (#27); `lookback_hours * 60` caps the count. Rows come back sorted oldest first with naive UTC timestamps.
+- Use a Bybit interval string (`"1"`, `"5"`, `"60"`, `"240"`, `"D"`). The fetcher honors an explicit `limit` up to 1000 candles per call. Omitting it uses the legacy `lookback_hours * 60` count with the same cap. Rows come back sorted oldest first with naive UTC timestamps.
 - Do not use `dgbit data klines` for research: the CLI builds its adapters with `testnet=True`, and testnet prices are not market prices.
 - Save the candles you used (for example `data/BTCUSDT_60.csv`) so the run can be repeated.
 
