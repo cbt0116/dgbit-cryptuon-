@@ -12,9 +12,12 @@ from typing import Any
 import pandas as pd
 from pydantic import BaseModel, Field, validator
 
+from dgbit_data.adapters.base import Interval as AdapterInterval
+from dgbit_data.adapters.base import KlineData as AdapterKlineData
+
 
 class Interval(str, Enum):
-    """Kline intervals."""
+    """Native codes used in service replies and cache keys."""
     M1 = "1"
     M5 = "5"
     M15 = "15"
@@ -24,6 +27,30 @@ class Interval(str, Enum):
     D1 = "D"
     W1 = "W"
     MN = "M"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "Interval | None":
+        """Also accept CLI interval strings, preserving 1m vs 1M."""
+        if isinstance(value, str):
+            return _INTERVAL_ALIASES.get(value)
+        return None
+
+    def to_adapter(self) -> AdapterInterval:
+        return _ADAPTER_INTERVALS[self]
+
+
+_ADAPTER_INTERVALS = {
+    Interval.M1: AdapterInterval.M1,
+    Interval.M5: AdapterInterval.M5,
+    Interval.M15: AdapterInterval.M15,
+    Interval.M30: AdapterInterval.M30,
+    Interval.H1: AdapterInterval.H1,
+    Interval.H4: AdapterInterval.H4,
+    Interval.D1: AdapterInterval.D1,
+    Interval.W1: AdapterInterval.W1,
+    Interval.MN: AdapterInterval.MN1,
+}
+_INTERVAL_ALIASES = {adapter.value: code for code, adapter in _ADAPTER_INTERVALS.items()}
 
 
 class Exchange(str, Enum):
@@ -79,13 +106,30 @@ class KlineData(BaseModel):
     count: int = Field(ge=0, description="Number of klines")
     data: list[KlineBase] = Field(description="Kline records")
     source: DataSource = Field(default=DataSource.LIVE, description="Data source")
-    cached_at: datetime | None = Field(None, description="When data was cached")
+    cached_at: datetime | None = Field(default=None, description="When data was cached")
 
     @validator("end_time")
-    def end_time_must_be_after_start(cls, v, values):
-        if "start_time" in values and v <= values["start_time"]:
-            raise ValueError("end_time must be after start_time")
+    def end_time_must_not_precede_start(cls, v: datetime, values: dict[str, Any]) -> datetime:
+        # Bounds are inclusive candle open times, equal for a single record.
+        if "start_time" in values and v < values["start_time"]:
+            raise ValueError("end_time must not precede start_time")
         return v
+
+    @classmethod
+    def from_adapter(cls, candles: AdapterKlineData) -> "KlineData":
+        """Validate exchange candles before returning or caching them."""
+        if not candles.data:
+            raise ValueError(f"No candles returned for {candles.symbol}")
+        return cls(
+            symbol=candles.symbol,
+            exchange=Exchange(candles.exchange.value),
+            interval=Interval(candles.interval.value),
+            start_time=candles.data[0].timestamp,
+            end_time=candles.data[-1].timestamp,
+            count=candles.count,
+            data=[KlineBase.model_validate(k, from_attributes=True) for k in candles.data],
+            source=DataSource.LIVE,
+        )
 
     def to_dataframe(self) -> pd.DataFrame:
         """Convert to pandas DataFrame."""

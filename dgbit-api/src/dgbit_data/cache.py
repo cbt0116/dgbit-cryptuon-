@@ -11,7 +11,18 @@ from pathlib import Path
 import pandas as pd
 from loguru import logger
 
-from dgbit_data.models import CacheInfo, CacheStatus, Exchange, Interval, KlineData
+from dgbit_data.models import (
+    CacheInfo,
+    CacheStatus,
+    Exchange,
+    GetKlinesRequest,
+    Interval,
+    KlineData,
+)
+
+
+def _query_window(request: GetKlinesRequest) -> dict[str, object]:
+    return request.model_dump(mode="json", include={"start_time", "end_time", "limit"})
 
 
 class CacheManager:
@@ -43,12 +54,13 @@ class CacheManager:
         """Get metadata file path for a cache file."""
         return cache_path.with_suffix(".meta.json")
 
-    def save(self, kline_data: KlineData) -> CacheInfo:
+    def save(self, kline_data: KlineData, *, request: GetKlinesRequest | None = None) -> CacheInfo:
         """
         Save kline data to cache.
 
         Args:
             kline_data: KlineData to cache
+            request: Original query if this is a live GET_KLINES result
 
         Returns:
             CacheInfo about the saved data
@@ -91,7 +103,7 @@ class CacheManager:
         meta_path = self._get_metadata_path(cache_path)
         file_size = cache_path.stat().st_size
         last_updated = datetime.now(UTC)
-        metadata = {
+        metadata: dict[str, object] = {
             "symbol": kline_data.symbol,
             "exchange": kline_data.exchange.value,
             "interval": kline_data.interval.value,
@@ -101,6 +113,8 @@ class CacheManager:
             "file_size": file_size,
             "last_updated": last_updated.isoformat(),
         }
+        if request is not None and kline_data.count < request.limit:
+            metadata["short_query"] = _query_window(request)
         with open(meta_path, "w") as f:
             json.dump(metadata, f, indent=2)
 
@@ -118,6 +132,21 @@ class CacheManager:
             last_updated=last_updated,
             is_complete=False,
         )
+
+    def get_for_request(self, request: GetKlinesRequest) -> KlineData | None:
+        """Reuse a short exchange response only for the same query window."""
+        cached = self.get(**request.model_dump(exclude={"use_cache", "force_refresh"}))
+        if cached is None or cached.count == request.limit:
+            return cached
+
+        # A small fetch or a backfill may cover only part of a larger request.
+        path = self._get_cache_path(request.symbol, request.exchange, request.interval)
+        try:
+            with open(self._get_metadata_path(path)) as f:
+                metadata = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return cached if metadata.get("short_query") == _query_window(request) else None
 
     def get(
         self,
