@@ -239,7 +239,9 @@ GET /api/data/symbols?exchange=bybit
 GET /api/strategies
 ```
 
-Proxies `StrategyClient.list_strategies()` over NNG; the response is the strategy service's payload (typically the strategy registry serialised by name). Built-in registered strategies are `wavelet_reversal`, `ma_crossover`, `rsi`, and `bollinger_bands`.
+The response includes a `strategies` list with each registered strategy's `name`, `version`,
+and `parameters` schema. The service uses the same registry as the CLI. The built-ins are
+`wavelet_reversal`, `ma_crossover`, `rsi`, and `bollinger_bands`.
 
 #### Generate Signal
 
@@ -247,7 +249,20 @@ Proxies `StrategyClient.list_strategies()` over NNG; the response is the strateg
 POST /api/strategies/{strategy_name}/signal?symbol=BTCUSDT
 ```
 
-The endpoint accepts only the `symbol` query parameter; per-request parameter overrides are not supported through this route in the current build. The response is `StrategyClient.generate_signal(strategy_name, symbol)`'s output.
+The only query parameter is `symbol`, which defaults to `BTCUSDT`. The service fetches
+recent one-minute spot candles directly from Bybit's public API and runs the named
+strategy with its default parameters. It uses the configured Bybit environment
+(testnet by default) and requires no API keys.
+
+On success, `signal` contains `strategy_name`, `symbol`, `should_enter`, `direction`,
+`confidence` and a UTC `timestamp`. The confidence is the strategy's score.
+Check `should_enter` for the decision. A value of `false` is a successful evaluation
+that produces no trade event.
+
+The service publishes `trade.signal` only for an entry with a specific `long` or
+`short` direction. Unknown strategies, missing candles, failed evaluations and
+ambiguous entries return `success: false` with an `error` and publish no signal.
+This endpoint does not place orders.
 
 ---
 

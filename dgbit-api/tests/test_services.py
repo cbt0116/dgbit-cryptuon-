@@ -4,11 +4,14 @@ Integration tests for the dgbit Services framework.
 These tests verify the service bus components work correctly together.
 """
 
+import asyncio
+import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock
 
+import pandas as pd
 import pytest
 from pybit.unified_trading import HTTP
 
@@ -21,6 +24,7 @@ from dgbit_data.service import DataService
 from dgbit_services import (
     DataAPIHelper,
     Event,
+    EventBus,
     EventPublisher,
     EventType,
     Job,
@@ -39,6 +43,8 @@ from dgbit_services import (
     ServiceType,
     Signal,
     StrategyConfig,
+    StrategyRegistry,
+    StrategyService,
     Trade,
 )
 
@@ -237,6 +243,196 @@ class TestStrategyModels:
 
         assert signal.direction == "long"
         assert signal.confidence == 0.85
+
+
+@pytest.fixture
+def strategy_candles():
+    prices = list(range(100, 180))
+    return pd.DataFrame({
+        "timestamp": pd.date_range("2026-01-01", periods=len(prices), freq="min"),
+        "open": prices, "high": prices, "low": prices, "close": prices, "volume": 10.0,
+    })
+
+
+@pytest.fixture
+def strategy_service(monkeypatch, strategy_candles):
+    from dgbit_core.data.fetcher import BybitDataSource
+
+    publish = Mock()
+    monkeypatch.setattr(EventBus, "publish_sync", publish)
+    source = Mock(spec=BybitDataSource)
+    source.fetch_klines.return_value = strategy_candles
+    service = StrategyService(data_source=source)
+    return service, source, publish
+
+
+class TestStrategyService:
+    async def test_lists_core_strategies_without_fetching(self, strategy_service):
+        from dgbit_core.trading import RSIStrategy
+
+        service, source, publish = strategy_service
+        result = await service.handle_command(Message(command="list_strategies"))
+        assert result["success"]
+        entries = {item["name"]: item for item in result["strategies"]}
+        assert {"wavelet_reversal", "ma_crossover", "rsi", "bollinger_bands"} <= entries.keys()
+        assert entries["rsi"]["parameters"] == RSIStrategy.metadata.parameters
+        assert entries["rsi"]["version"] == RSIStrategy.metadata.version
+        json.dumps(result)
+        source.fetch_klines.assert_not_called()
+        publish.assert_not_called()
+
+    async def test_create_strategy_forwards_parameters_and_tracks_instance(self, strategy_service):
+        service, source, publish = strategy_service
+        registry = StrategyRegistry()
+        service._strategy_registry = registry
+        result = await service.handle_command(Message(
+            command="create_strategy", payload={"strategy_name": "rsi", "parameters": {"period": 9}},
+        ))
+        assert result["success"], result
+        assert registry.list_instances() == [result["instance_id"]]
+        assert registry._instances[result["instance_id"]].period == 9
+        source.fetch_klines.assert_not_called()
+        publish.assert_not_called()
+
+    @pytest.mark.parametrize("name", ["wavelet_reversal", "ma_crossover", "rsi", "bollinger_bands"])
+    async def test_signal_matches_core_strategy(self, strategy_service, strategy_candles, name):
+        from dgbit_core.trading import strategy_registry
+
+        service, source, publish = strategy_service
+        expected = strategy_registry.create(name)
+        confidence = expected.generate_signal(strategy_candles)
+        enter, _, direction = expected.should_enter(strategy_candles)
+        response = await service.handle_command(Message(
+            command="generate_signal", payload={"strategy_name": name, "symbol": "ETHUSDT"},
+        ))
+
+        assert response["success"], response
+        signal = response["signal"]
+        assert signal["strategy_name"] == name
+        assert signal["symbol"] == "ETHUSDT"
+        assert signal["confidence"] == pytest.approx(confidence)
+        assert signal["direction"] == direction.value
+        assert signal["should_enter"] is bool(enter)
+        json.dumps(response, allow_nan=False)
+        source.fetch_klines.assert_called_once_with(symbol="ETHUSDT", interval="1")
+        if enter:
+            publish.assert_called_once_with("trade.signal", {
+                "strategy": name, "symbol": "ETHUSDT", "direction": direction.value,
+                "confidence": signal["confidence"],
+            }, source=service.name)
+        else:
+            publish.assert_not_called()
+
+    async def test_strategy_decides_direction_and_entry(self, strategy_service, monkeypatch):
+        from dgbit_core.trading import RSIStrategy, TradeDirection
+
+        service, _, publish = strategy_service
+        decide = Mock(side_effect=[
+            (False, 0.9, TradeDirection.SHORT),
+            (True, 0.8, TradeDirection.SHORT),
+        ])
+        monkeypatch.setattr(RSIStrategy, "should_enter", decide)
+        message = Message(command="generate_signal", payload={"strategy_name": "rsi"})
+        hold = await service.handle_command(message)
+        assert hold["signal"]["should_enter"] is False
+        publish.assert_not_called()
+        entry = await service.handle_command(message)
+        assert entry["signal"]["direction"] == "short"
+        assert entry["signal"]["confidence"] == 0.8
+        publish.assert_called_once_with("trade.signal", {
+            "strategy": "rsi", "symbol": "BTCUSDT", "direction": "short", "confidence": 0.8,
+        }, source=service.name)
+
+    @pytest.mark.parametrize("problem", ["short_history", "missing_close"])
+    async def test_incomplete_candles_cannot_trigger_ma_entry(self, strategy_service, problem):
+        service, source, publish = strategy_service
+        candles = source.fetch_klines.return_value
+        if problem == "short_history":
+            source.fetch_klines.return_value = candles.iloc[:3]
+        else:
+            candles.loc[candles.index[-1], "close"] = float("nan")
+        response = await service.handle_command(Message(
+            command="generate_signal", payload={"strategy_name": "ma_crossover"},
+        ))
+        assert response["success"] is False
+        assert response["error"]
+        publish.assert_not_called()
+
+    @pytest.mark.parametrize("failure", ["unknown", "fetch", "empty", "strategy", "nan", "both"])
+    async def test_signal_failure_publishes_nothing(self, strategy_service, monkeypatch, failure):
+        from dgbit_core.trading import RSIStrategy, TradeDirection
+
+        service, source, publish = strategy_service
+        name = "rsi"
+        if failure == "unknown":
+            name = "not_registered"
+        elif failure == "fetch":
+            source.fetch_klines.side_effect = RuntimeError("Data unavailable")
+        elif failure == "empty":
+            source.fetch_klines.return_value = pd.DataFrame()
+        elif failure == "strategy":
+            monkeypatch.setattr(RSIStrategy, "should_enter", Mock(side_effect=ValueError("No signal")))
+        elif failure == "nan":
+            monkeypatch.setattr(RSIStrategy, "generate_signal", Mock(return_value=float("nan")))
+        elif failure == "both":
+            monkeypatch.setattr(RSIStrategy, "should_enter", Mock(return_value=(True, 0.8, TradeDirection.BOTH)))
+
+        result = await service.handle_command(Message(
+            command="generate_signal", payload={"strategy_name": name},
+        ))
+        assert result["success"] is False
+        assert result["error"]
+        assert "signal" not in result
+        if failure == "unknown":
+            source.fetch_klines.assert_not_called()
+        else:
+            source.fetch_klines.assert_called_once()
+        publish.assert_not_called()
+
+    async def test_default_source_fetches_public_candles(self, monkeypatch):
+        session = Mock(spec=HTTP)
+        session.get_kline.return_value = {"result": {"list": [
+            [str(1700000000000 + i * 60000), "100", "100", "70", str(100 - i), "1", "100"]
+            for i in reversed(range(30))
+        ]}}
+        http = Mock(return_value=session)
+        monkeypatch.setenv("BYBIT_TESTNET", "true")
+        monkeypatch.setattr("pybit.unified_trading.HTTP", http)
+        publish = Mock()
+        monkeypatch.setattr(EventBus, "publish_sync", publish)
+        result = await StrategyService().handle_command(Message(
+            command="generate_signal", payload={"strategy_name": "rsi"},
+        ))
+        assert result["success"], result
+        assert result["signal"]["confidence"] == 1.0
+        http.assert_called_once_with(testnet=True, api_key="", api_secret="")
+        session.get_kline.assert_called_once_with(
+            category="spot", symbol="BTCUSDT", interval="1", limit=1000,
+        )
+        publish.assert_called_once()
+
+    def test_rest_signal_round_trip(self, strategy_service, strategy_candles, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from dgbit_api.main import app
+        from dgbit_core.trading import strategy_registry
+        from dgbit_services import strategy
+
+        service, source, publish = strategy_service
+
+        def round_trip(address, message, timeout_ms):
+            result = asyncio.run(service.handle_command(Message.from_bytes(message)))
+            return json.dumps(result, allow_nan=False).encode()
+
+        monkeypatch.setattr(strategy, "request_reply", round_trip)
+        response = TestClient(app).post("/api/strategies/ma_crossover/signal?symbol=ETHUSDT")
+        assert response.status_code == 200
+        signal = response.json()["signal"]
+        expected = strategy_registry.create("ma_crossover").generate_signal(strategy_candles)
+        assert signal["confidence"] == pytest.approx(expected)
+        assert signal["should_enter"] is True
+        source.fetch_klines.assert_called_once_with(symbol="ETHUSDT", interval="1")
+        publish.assert_called_once()
 
 
 class TestServiceRegistry:
