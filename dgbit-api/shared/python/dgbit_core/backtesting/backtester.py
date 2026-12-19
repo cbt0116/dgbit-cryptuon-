@@ -47,9 +47,14 @@ class BacktestResult:
 class Backtester:
     """Backtesting engine with clean separation of concerns."""
 
-    def __init__(self, config: BacktestConfig | None = None):
+    def __init__(
+        self,
+        config: BacktestConfig | None = None,
+        *,
+        strategy: BaseStrategy | None = None,
+    ):
         self.config = config or BacktestConfig()
-        self.strategy: BaseStrategy = WaveletReversalStrategy()
+        self.strategy = strategy if strategy is not None else WaveletReversalStrategy()
         self.positions: list[Position] = []
         self.trades: list[Trade] = []
         self.equity_curve: list[dict[str, Any]] = []
