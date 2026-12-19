@@ -112,9 +112,9 @@ for pos in positions:
 
 ### WebSocket Events
 
-The [WebSocket endpoints](../api/websocket.md) deliver backtest job status
-changes. They do not confirm trades or publish trading signals. Check order
-state separately before acting on it.
+See the [WebSocket reference](../api/websocket.md) for the job endpoints
+supported by your version. Backtest status updates do not confirm trades
+or carry trading signals. Check order state separately.
 
 ## Risk Management
 
