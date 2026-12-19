@@ -1,8 +1,6 @@
 import sys
-from datetime import datetime
 
 from loguru import logger
-from pythonjsonlogger import jsonlogger
 
 
 def setup_logging(log_level: str = "INFO", format: str = "json") -> None:
@@ -12,28 +10,8 @@ def setup_logging(log_level: str = "INFO", format: str = "json") -> None:
     logger.remove()
 
     if format == "json":
-        # JSON logging for production
-        log_format = "%(time)s %(level)s %(name)s %(message)s"
-
-        class CustomJsonFormatter(jsonlogger.JsonFormatter):
-            def add_fields(self, log_record, record, message_dict):
-                super().add_fields(log_record, record, message_dict)
-                log_record["timestamp"] = datetime.utcnow().isoformat()
-                log_record["level"] = record.levelname
-                log_record["logger"] = record.name
-
-        handler = sys.stdout
-        formatter = CustomJsonFormatter(log_format)
-        handler = jsonlogger.JsonFormatterAwareHandler(
-            formatter=formatter, stream=handler
-        )
-
-        logger.add(
-            handler,
-            format=log_format,
-            level=log_level,
-            serialize=True,
-        )
+        # JSON logging for production: one JSON object per line, from loguru itself.
+        logger.add(sys.stdout, level=log_level, serialize=True)
     else:
         # Human-readable logging for development
         logger.add(

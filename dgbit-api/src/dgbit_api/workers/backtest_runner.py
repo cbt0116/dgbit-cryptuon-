@@ -125,8 +125,13 @@ async def run_backtest_worker():
         await close_db()
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for the ``dgbit-worker`` console script."""
     try:
         asyncio.run(run_backtest_worker())
     except KeyboardInterrupt:
         logger.info("Worker interrupted by user")
+
+
+if __name__ == "__main__":
+    main()

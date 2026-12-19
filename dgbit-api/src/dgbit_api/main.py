@@ -64,3 +64,16 @@ app.include_router(router)
 @app.get("/", tags=["system"], summary="Root ping")
 async def root() -> dict:
     return {"message": f"{settings.app_name} is running", "version": "0.2.0"}
+
+
+def run(argv: list[str] | None = None) -> None:
+    """Entry point for the ``dgbit-api`` console script."""
+    import argparse
+
+    import uvicorn
+
+    parser = argparse.ArgumentParser(prog="dgbit-api", description="Start the dgbit REST API")
+    parser.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Port to bind (default: 8000)")
+    args = parser.parse_args(argv)
+    uvicorn.run(app, host=args.host, port=args.port)

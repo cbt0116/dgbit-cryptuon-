@@ -134,7 +134,7 @@ These affect what an agent can do today; the skills tell it about each one.
 
 | Symptom | Fix |
 |---|---|
-| `ImportError: cannot import name 'Backtester' from 'dgbit_core.backtesting'` | Import from `dgbit_core.backtesting.backtester` ([#21](https://github.com/cryptuon/dgbit/issues/21)). |
+| `ImportError: cannot import name 'Backtester' from 'dgbit_core.backtesting'` | Releases before the [#21](https://github.com/cryptuon/dgbit/issues/21) fix do not re-export it. Upgrade, or import from `dgbit_core.backtesting.backtester`. |
 | `TypeError: unsupported operand type(s) for -: 'NoneType' and 'float'` | The exit bug fixed in PR [#37](https://github.com/cryptuon/dgbit/pull/37). Upgrade once it is released. |
 | `ValueError: Strategy '...' is already registered` | The strategy's `metadata.name` is taken, often by registering twice in one session. Use a new name or restart the interpreter. |
 | The skills do not appear | Run `/plugin` (Claude Code) or `/skills` (Codex) and check that `dgbit@dgbit` is installed and enabled, then start a new session. |

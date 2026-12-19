@@ -124,8 +124,7 @@ stored wall times.
 ### Start the API Server
 
 ```bash
-# The dgbit-api console script is broken until #21 is fixed; use uvicorn
-uvicorn dgbit_api.main:app --host 127.0.0.1 --port 8000
+dgbit-api --host 127.0.0.1 --port 8000
 ```
 
 ### Docker Deployment
@@ -214,6 +213,11 @@ class MyMomentumStrategy(BaseStrategy):
         },
     )
     
+    def __init__(self, lookback_period: int = 14, volume_threshold: float = 1.5, **kwargs):
+        super().__init__(**kwargs)
+        self.lookback_period = lookback_period
+        self.volume_threshold = volume_threshold
+
     def generate_signal(self, data):
         # Your strategy logic here
         momentum = data['close'].pct_change(self.lookback_period).iloc[-1]

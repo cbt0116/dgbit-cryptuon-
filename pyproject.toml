@@ -78,6 +78,7 @@ Changelog = "https://github.com/cryptuon/dgbit/blob/main/CHANGELOG.md"
 dgbit = "dgbit_cli:main"
 dgbit-api = "dgbit_api.main:run"
 dgbit-worker = "dgbit_api.workers.backtest_runner:main"
+dgbit-service-bus = "dgbit_services.orchestrator:main"
 
 [build-system]
 requires = ["hatchling"]

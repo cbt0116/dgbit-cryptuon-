@@ -74,7 +74,7 @@ df = BybitDataFetcher(testnet=False).get_kline_data("BTCUSDT", interval="60", lo
 ## Run the backtest
 
 ```python
-from dgbit_core.backtesting.backtester import BacktestConfig, Backtester   # not dgbit_core.backtesting (#21)
+from dgbit_core.backtesting.backtester import BacktestConfig, Backtester   # works on every release; dgbit_core.backtesting re-exports both after #21
 from dgbit_core.trading import create_strategy
 
 bt = Backtester(BacktestConfig(initial_capital=10_000, transaction_fee=0.001, train_split=0.7))
