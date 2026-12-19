@@ -264,6 +264,8 @@ Refer to the source under `dgbit-api/src/dgbit_services/` for the exact signatur
 
 ## Error Handling
 
+`BybitAdapter.get_klines` accepts `dgbit_data.adapters.Interval.W1` for weekly candles and `Interval.MN1` for calendar months. An unsupported interval raises `ValueError` before any request is sent, rather than silently fetching one-minute candles.
+
 There is no dedicated `dgbit_core.exceptions` module yet. The backtester raises plain `ValueError` for missing columns; the Bybit adapter and data fetcher log errors via `loguru` and return empty results. Catch the standard exception types when integrating:
 
 ```python

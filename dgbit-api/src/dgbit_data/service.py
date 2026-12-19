@@ -16,7 +16,7 @@ Commands:
 import asyncio
 import json
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +40,34 @@ from dgbit_data.models import (
     ServiceRequest,
     ServiceResponse,
 )
+
+_BATCH_LIMIT = 1000
+_INTERVAL_SECONDS = {
+    Interval.M1: 60,
+    Interval.M5: 300,
+    Interval.M15: 900,
+    Interval.M30: 1800,
+    Interval.H1: 3600,
+    Interval.H4: 14400,
+    Interval.D1: 86400,
+    Interval.W1: 604800,
+}
+
+
+def _backfill_end(start: datetime, end: datetime, interval: Interval) -> datetime:
+    """Inclusive end of a window containing at most 1000 candle opens."""
+    if interval == Interval.MN:
+        # Count UTC calendar months, not 30-day periods. Naive inputs are UTC.
+        utc_start = start.astimezone(UTC) if start.tzinfo else start
+        years, month = divmod(utc_start.month - 1 + _BATCH_LIMIT, 12)
+        boundary = datetime(utc_start.year + years, month + 1, 1, tzinfo=utc_start.tzinfo)
+    else:
+        try:
+            seconds = _INTERVAL_SECONDS[interval]
+        except KeyError as exc:
+            raise ValueError(f"Unsupported backfill interval: {interval!r}") from exc
+        boundary = start + timedelta(seconds=seconds * _BATCH_LIMIT)
+    return min(end, boundary - timedelta(milliseconds=1))
 
 
 class DataService:
@@ -214,38 +242,20 @@ class DataService:
             request = BackfillRequest(**payload)
             adapter = self._get_adapter(request.exchange)
 
-            # Calculate number of batches needed
-            interval_seconds = {
-                Interval.M1: 60,
-                Interval.M5: 300,
-                Interval.M15: 900,
-                Interval.M30: 1800,
-                Interval.H1: 3600,
-                Interval.H4: 14400,
-                Interval.D1: 86400,
-            }.get(request.interval, 60)
-
-            total_seconds = (request.end_time - request.start_time).total_seconds()
-            batches = int(total_seconds / (interval_seconds * 1000)) + 1
-
             total_records = 0
+            batches = 0
             current_start = request.start_time
-
-            for i in range(batches):
-                batch_end = min(
-                    current_start + timedelta(seconds=interval_seconds * 1000),
-                    request.end_time
-                )
-
+            while current_start <= request.end_time:
+                batch_end = _backfill_end(current_start, request.end_time, request.interval)
                 kline_data = adapter.get_klines(
                     symbol=request.symbol,
                     interval=request.interval,
                     start_time=current_start,
                     end_time=batch_end,
-                    limit=1000,
+                    limit=_BATCH_LIMIT,
                 )
 
-                if request.replace_existing:
+                if request.replace_existing and batches == 0:
                     self.cache_manager.delete(
                         symbol=request.symbol,
                         exchange=request.exchange,
@@ -255,8 +265,11 @@ class DataService:
                 self.cache_manager.save(kline_data)
                 total_records += kline_data.count
 
-                current_start = batch_end
-                logger.info(f"Backfill progress: {i+1}/{batches} batches")
+                batches += 1
+                logger.info(f"Backfill progress: {batches} batches through {batch_end}")
+                if batch_end == request.end_time:
+                    break
+                current_start = batch_end + timedelta(milliseconds=1)
 
             return {
                 "success": True,

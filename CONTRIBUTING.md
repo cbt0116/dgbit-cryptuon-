@@ -21,6 +21,26 @@ cd dgbit-api && pytest tests/
 
 Tests must run offline. Never use real API keys or place real orders in tests; mock pybit as in `dgbit-api/tests/test_bybit_v5.py`.
 
+The default suite excludes tests marked `network`. To verify it with sockets blocked:
+
+```sh
+cd dgbit-api
+pytest tests/ --disable-socket --allow-unix-socket
+```
+
+Unix sockets are allowed for local event loops; exchange connections remain blocked.
+On Windows, asyncio uses loopback sockets instead; verify with
+`pytest tests/ --allow-hosts=127.0.0.1,::1` to block external connections while
+allowing those local sockets. CI uses the stricter Unix-socket command above.
+To explicitly run the live, public-data checks (requires network access, no keys or orders):
+
+```sh
+pytest -m network tests/test_adapters.py
+```
+
+Mark new live exchange checks with `@pytest.mark.network` and add mocked equivalents
+to the default suite. Both the root and API pytest configurations register this marker.
+
 ## Reporting issues
 
 When opening an issue, please include:

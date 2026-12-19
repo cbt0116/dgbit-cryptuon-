@@ -5,7 +5,6 @@ Provides a convenient interface for the API to communicate
 with the Data Service via NNG.
 """
 
-import asyncio
 import json
 import sys
 from pathlib import Path
@@ -14,9 +13,7 @@ from pathlib import Path
 SRC_DIR = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(SRC_DIR))
 
-import pynng
-from loguru import logger
-
+from dgbit_core.nng import DEFAULT_TIMEOUT_MS, arequest_reply, request_reply
 from dgbit_services import Message
 
 
@@ -25,37 +22,24 @@ class DataServiceClient:
 
     DEFAULT_ADDRESS = "ipc:///tmp/dgbit_data.ipc"
 
-    def __init__(self, address: str = None):
+    def __init__(self, address: str = None, timeout_ms: int = DEFAULT_TIMEOUT_MS):
         self.address = address or self.DEFAULT_ADDRESS
-        self._socket = None
+        self.timeout_ms = timeout_ms
 
-    def _get_socket(self):
-        """Get or create socket."""
-        if self._socket is None:
-            self._socket = pynng.Req0(dial=self.address, block=False)
-            logger.info(f"Data service client connected to {self.address}")
-        return self._socket
+    def _message(self, command: str, payload: dict = None) -> bytes:
+        return Message(command=command, payload=payload or {}, source="data_client").to_bytes()
 
     def _send(self, command: str, payload: dict = None) -> dict:
-        """Send a command and get response."""
-        socket = self._get_socket()
+        """Send a command and wait for the reply (blocking)."""
+        reply = request_reply(self.address, self._message(command, payload), self.timeout_ms)
+        return json.loads(reply.decode("utf-8"))
 
-        message = Message(
-            command=command,
-            payload=payload or {},
-            source="data_client",
+    async def _asend(self, command: str, payload: dict = None) -> dict:
+        """Send a command and wait for the reply without blocking the event loop."""
+        reply = await arequest_reply(
+            self.address, self._message(command, payload), self.timeout_ms
         )
-
-        def _sync():
-            socket.send(message.to_bytes())
-            return socket.recv()
-
-        loop = asyncio.new_event_loop()
-        try:
-            response = loop.run_in_executor(None, _sync)
-            return json.loads(response.decode("utf-8"))
-        finally:
-            loop.close()
+        return json.loads(reply.decode("utf-8"))
 
     async def get_klines(
         self,
@@ -69,7 +53,7 @@ class DataServiceClient:
         force_refresh: bool = False,
     ) -> dict:
         """Fetch kline data."""
-        return self._send("GET_KLINES", {
+        return await self._asend("GET_KLINES", {
             "symbol": symbol,
             "exchange": exchange,
             "interval": interval,
@@ -104,11 +88,11 @@ class DataServiceClient:
 
     async def get_symbols(self, exchange: str = "bybit") -> dict:
         """Get available symbols."""
-        return self._send("GET_SYMBOLS", {"exchange": exchange})
+        return await self._asend("GET_SYMBOLS", {"exchange": exchange})
 
     async def get_tickers(self, exchange: str = "bybit") -> dict:
         """Get market tickers."""
-        return self._send("GET_TICKERS", {"exchange": exchange})
+        return await self._asend("GET_TICKERS", {"exchange": exchange})
 
     async def backfill(
         self,
@@ -120,7 +104,7 @@ class DataServiceClient:
         replace_existing: bool = False,
     ) -> dict:
         """Trigger data backfill."""
-        return self._send("BACKFILL", {
+        return await self._asend("BACKFILL", {
             "symbol": symbol,
             "exchange": exchange,
             "interval": interval,
@@ -131,21 +115,18 @@ class DataServiceClient:
 
     async def get_cache_status(self) -> dict:
         """Get cache status."""
-        return self._send("GET_CACHE_STATUS", {})
+        return await self._asend("GET_CACHE_STATUS", {})
 
     async def clear_cache(self) -> dict:
         """Clear the cache."""
-        return self._send("CLEAR_CACHE", {})
+        return await self._asend("CLEAR_CACHE", {})
 
     async def ping(self) -> dict:
         """Ping the data service."""
-        return self._send("ping", {})
+        return await self._asend("ping", {})
 
     def close(self):
-        """Close the client."""
-        if self._socket:
-            self._socket.close()
-            self._socket = None
+        """Kept for compatibility: each request opens and closes its own socket."""
 
 
 # =============================================================================

@@ -23,6 +23,7 @@ sys.path.insert(0, str(SRC_DIR))
 import pynng
 from loguru import logger
 
+from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
 from dgbit_services import EventType, Message, ServiceBase, ServiceRegistry, ServiceType
 
 
@@ -344,36 +345,19 @@ class StrategyService(ServiceBase):
 class StrategyClient:
     """Client for the Strategy Service."""
 
-    def __init__(self, address: str = "ipc:///tmp/dgbit_strategy.ipc"):
+    def __init__(
+        self,
+        address: str = "ipc:///tmp/dgbit_strategy.ipc",
+        timeout_ms: int = DEFAULT_TIMEOUT_MS,
+    ):
         self.address = address
-        self._socket = None
-
-    def _get_socket(self):
-        """Get or create socket."""
-        if self._socket is None:
-            self._socket = pynng.Req0(dial=self.address, block=False)
-        return self._socket
+        self.timeout_ms = timeout_ms
 
     def _send(self, command: str, payload: dict = None) -> dict:
-        """Send a command and get response."""
-        socket = self._get_socket()
-
-        message = Message(
-            command=command,
-            payload=payload or {},
-            source="strategy_client",
-        )
-
-        def _sync():
-            socket.send(message.to_bytes())
-            return socket.recv()
-
-        loop = asyncio.new_event_loop()
-        try:
-            response = json.loads(loop.run_in_executor(None, _sync).decode("utf-8"))
-            return response
-        finally:
-            loop.close()
+        """Send a command and wait for the reply (blocking)."""
+        message = Message(command=command, payload=payload or {}, source="strategy_client")
+        reply = request_reply(self.address, message.to_bytes(), self.timeout_ms)
+        return json.loads(reply.decode("utf-8"))
 
     def list_strategies(self) -> list[dict]:
         """List available strategies."""
@@ -398,10 +382,7 @@ class StrategyClient:
         return self._send("get_metrics", {"strategy_name": strategy_name})
 
     def close(self):
-        """Close the client."""
-        if self._socket:
-            self._socket.close()
-            self._socket = None
+        """Close the client. Each request opens its own socket, so there is nothing to release."""
 
 
 # =============================================================================

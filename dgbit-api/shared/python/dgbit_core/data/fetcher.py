@@ -141,19 +141,12 @@ class DataServiceDataSource:
         """Initialize data service client."""
         self.address = address
         self.timeout_ms = timeout_ms
-        self._socket = None
-
-    def _get_socket(self):
-        """Get or create NNG socket."""
-        if self._socket is None:
-            import pynng
-            self._socket = pynng.Req0(dial=self.address, block=False)
-        return self._socket
 
     def _send_request(self, command: str, payload: dict[str, Any] = None) -> dict[str, Any]:
-        """Send request to data service."""
+        """Send request to data service and wait for the reply."""
         import json
-        socket = self._get_socket()
+
+        from dgbit_core.nng import request_reply
 
         request = {
             "command": command,
@@ -162,16 +155,9 @@ class DataServiceDataSource:
             "timestamp": datetime.utcnow().isoformat(),
         }
 
-        def _send_recv():
-            socket.send(json.dumps(request).encode("utf-8"))
-            return socket.recv()
-
-        loop = __import__("asyncio").new_event_loop()
-        try:
-            response = json.loads(loop.run_in_executor(None, _send_recv).decode("utf-8"))
-            return response
-        finally:
-            loop.close()
+        data = json.dumps(request).encode("utf-8")
+        reply = request_reply(self.address, data, self.timeout_ms)
+        return json.loads(reply.decode("utf-8"))
 
     def fetch_klines(
         self,
