@@ -117,21 +117,21 @@ last 48 hours for exits so both accounts finish flat.
 | --- | --- |
 | Entry | dgbit fills at the signal close. [backtesting.py](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html) normally fills at the next open. The test sets `trade_on_close=True`. |
 | Exit | Both check the next candle onward and give the stop priority if both levels are hit. A gap can fill at the open in backtesting.py. dgbit always fills at the level. |
-| Fees | dgbit subtracts twice `transaction_fee` from the trade return. backtesting.py charges commission on each fill's value. The comparison sets both fees to zero. |
+| Costs | Fees and slippage are zero in this replay so differences in fee models cannot change the comparison. |
 | Size | dgbit compounds the full balance. The reference uses `FractionalBacktest` with one-satoshi increments. |
 
 Trade counts, directions and timestamps must match exactly. Absolute tolerances
 are `1e-7` USDT for fill prices and `1e-8` for return and drawdown as fractions.
-The realised drawdown check samples reference equity at the start and after
-each exit. A separate March replay catches the use of a future peak to measure
-an earlier drawdown.
+The March replay catches the use of a future peak to measure an earlier
+drawdown. A separate replay allows entries through March 31 and finishes with
+an open position that the reference values at the final close.
 
-Two strict expected failures track [issue #32](https://github.com/cryptuon/dgbit/issues/32).
-dgbit records realised capital, so its drawdown misses changes in open positions.
-A second replay allows entries through March 31 and ends with an open position.
-dgbit omits its unrealised return and skips the final candle. The reference
-values the position at the final close. An unexpected pass prompts a review
-of the corresponding expected failure.
+With [issue #32](https://github.com/cryptuon/dgbit/issues/32) implemented,
+the tests compare equity at every close, drawdown and the return including the
+open position. On earlier versions, the drawdown check samples reference
+equity at the start and after each exit to match realised capital. Only those
+versions expect the marked drawdown and open-position return checks to fail.
+An unexpected pass fails the suite.
 
 ## Understanding Metrics
 

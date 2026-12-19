@@ -3,8 +3,8 @@
 Both engines trade the signal close (backtesting.py defaults to next open).
 The first eligible exit is on the following bar, with stop before target if
 both are touched. A gap through a level can fill at the open in backtesting.py
-but dgbit always uses the level. Fees are zero because dgbit subtracts two flat
-rates from the return and backtesting.py charges each fill on its own notional.
+but dgbit uses the level with zero slippage. Both engines run without fees to
+isolate fill timing, sizing and equity accounting.
 """
 
 from pathlib import Path
@@ -14,7 +14,7 @@ import pytest
 from backtesting import Strategy
 from backtesting.lib import FractionalBacktest, crossover
 
-from dgbit_core.backtesting import BacktestConfig, Backtester
+from dgbit_core.backtesting import BacktestConfig, Backtester, BacktestResult
 from dgbit_core.trading.position import PositionSide
 from dgbit_core.trading.strategy import BaseStrategy, TradeDirection
 
@@ -28,6 +28,8 @@ PRICE_TOL = 1e-7
 METRIC_TOL = 1e-8
 FIXTURE = Path(__file__).parent / "data" / "btcusdt_1h.csv"
 ISSUE_32 = "https://github.com/cryptuon/dgbit/issues/32"
+# The marked-equity model in #32 also exposes the final position on the result.
+LEGACY_EQUITY = not hasattr(BacktestResult, "open_position")
 
 
 class DgbitCross(BaseStrategy):
@@ -135,22 +137,29 @@ def test_total_return_matches(replay):
 
 
 @pytest.mark.parametrize("march_only", [False, True], ids=["full-quarter", "march"])
-def test_realised_drawdown_matches(replay, candles, march_only):
+def test_drawdown_matches(replay, candles, march_only):
     # In March the trough precedes a higher peak. Only the shorter replay
     # distinguishes a running peak from the global-peak bug in #24.
     if march_only:
         march = candles.loc[candles.timestamp.dt.month == 3]
         replay = run_engines(march, ENTRY_CUTOFF)
     result, _, reference = replay
-    # Sample the reference at inception and after each close, when no open
-    # position contributes unrealised profit or loss to its equity.
-    equity = reference["_equity_curve"].Equity.iloc[[0, *reference["_trades"].ExitBar]]
+    equity = reference["_equity_curve"].Equity
+    if LEGACY_EQUITY:
+        # Only inception and exits represent realised capital in both engines.
+        equity = equity.iloc[[0, *reference["_trades"].ExitBar]]
+    else:
+        marked = [point["capital"] / CASH for point in result.equity_curve]
+        assert marked == pytest.approx((equity / CASH).tolist(), abs=METRIC_TOL)
     drawdown = (1 - equity / equity.cummax()).max()
     assert result.metrics["max_drawdown"] == pytest.approx(drawdown, abs=METRIC_TOL)
 
 
 @pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason=f"Open losses missing from equity, {ISSUE_32}"
+    LEGACY_EQUITY,
+    strict=True,
+    raises=AssertionError,
+    reason=f"Open losses missing from equity, {ISSUE_32}",
 )
 def test_mark_to_market_drawdown_matches(replay):
     result, _, reference = replay
@@ -160,7 +169,10 @@ def test_mark_to_market_drawdown_matches(replay):
 
 
 @pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason=f"Open position omitted at end, {ISSUE_32}"
+    LEGACY_EQUITY,
+    strict=True,
+    raises=AssertionError,
+    reason=f"Open position omitted at end, {ISSUE_32}",
 )
 def test_return_with_open_position_matches(candles):
     # With entries enabled through March 31 the last position stays open.
