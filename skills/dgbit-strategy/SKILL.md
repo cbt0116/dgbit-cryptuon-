@@ -89,7 +89,6 @@ print(result.metrics)   # dict; there is no Sharpe ratio
 - `result.metrics` keys: `total_trades`, `win_rate` (0 to 1), `avg_return` (per trade, before fees), `avg_duration` (minutes), `final_capital`, `total_return` (fraction, after fees), `max_drawdown` (fraction), `profit_factor` (before fees), `wins`, `losses`. `result.trades` lists entries and exits.
 - `bt.plot_results(df, result)` writes HTML files to `reports/`. Call it only if the user wants charts.
 - Known bug on `main`: the first exit raises `TypeError: unsupported operand type(s) for -: 'NoneType' and 'float'` in `Position.return_pct`, because the position is scored before it is closed. Open PR #37 fixes it. If you hit it, tell the user; do not patch the backtester silently to get a number.
-- Do not use `dgbit backtest run` yet: it imports a module that does not exist (#19, fix in PR #37). `dgbit strategy list` prints nothing because it reads an empty registry (#20).
 
 ## Iterate honestly
 
