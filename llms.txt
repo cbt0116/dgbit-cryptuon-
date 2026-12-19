@@ -31,7 +31,8 @@
 
 - `Backtester.run` crashes on the first exit on `main` (fix in PR #37): https://github.com/cryptuon/dgbit/pull/37
 - `dgbit backtest run` and `dgbit strategy list/info/signal` are broken: https://github.com/cryptuon/dgbit/issues/19, https://github.com/cryptuon/dgbit/issues/20
-- Backtester modelling problems (100% sizing, optimistic intrabar fills, flat fees, global-peak drawdown, shorts): https://github.com/cryptuon/dgbit/issues/32
+- Backtester modelling problems (100% sizing, optimistic intrabar fills, flat fees, realised-capital-only drawdown, shorts): https://github.com/cryptuon/dgbit/issues/32
+- Maximum drawdown uses the running equity peak; versions before the #24 fix used the global peak: https://github.com/cryptuon/dgbit/issues/24
 - REST backtest jobs ignore strategy and settings: https://github.com/cryptuon/dgbit/issues/27
 - Live execution uses the pre-V5 pybit API; `BYBIT_TESTNET` is not read; no paper trading yet: https://github.com/cryptuon/dgbit/issues/3, https://github.com/cryptuon/dgbit/issues/26, https://github.com/cryptuon/dgbit/issues/31
 - No MCP server yet (proposed): https://github.com/cryptuon/dgbit/issues/35

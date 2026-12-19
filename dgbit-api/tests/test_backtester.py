@@ -22,6 +22,19 @@ class TestBacktester:
         assert backtester.config.transaction_fee == 0.001
         assert backtester.config.train_split == 0.7
 
+    @pytest.mark.parametrize(
+        ("equity", "expected"),
+        [([100, 80, 120, 110], 0.2), ([100, 110, 120, 130], 0.0)],
+        ids=["drawdown-before-later-peak", "monotonically-rising"],
+    )
+    def test_max_drawdown_uses_running_peak(self, sample_position, equity, expected):
+        backtester = Backtester()
+        sample_position.close(sample_position.entry_price, sample_position.entry_time)
+        backtester.positions = [sample_position]
+        backtester.equity_curve = [{'capital': capital} for capital in equity]
+
+        assert backtester._calculate_metrics()['max_drawdown'] == pytest.approx(expected)
+
     def test_run_returns_result(self, sample_market_data, sample_backtest_config):
         """Test run method returns a BacktestResult."""
         backtester = Backtester(config=sample_backtest_config)

@@ -283,3 +283,21 @@ def test_bybit_data_fetcher_works_without_keys(monkeypatch):
     df = data_fetcher.BybitDataFetcher().get_kline_data("BTCUSDT", interval="15")
 
     assert list(df["close"]) == [1.0, 2.0]
+
+
+@pytest.mark.parametrize(("interval", "code"), [(Interval.W1, "W"), (Interval.MN1, "M")])
+def test_get_klines_calendar_interval(interval: Interval, code: str) -> None:
+    adapter, session = make_adapter()
+    session.get_kline.return_value = {"result": {"list": []}}
+
+    adapter.get_klines("BTCUSDT", interval)
+
+    session.get_kline.assert_called_once()
+    assert session.get_kline.call_args.kwargs["interval"] == code
+
+
+def test_get_klines_rejects_unsupported_interval() -> None:
+    adapter, session = make_adapter()
+    with pytest.raises(ValueError, match="Unsupported"):
+        adapter.get_klines("BTCUSDT", "bogus")
+    session.get_kline.assert_not_called()
