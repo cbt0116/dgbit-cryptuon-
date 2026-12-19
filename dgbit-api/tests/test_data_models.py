@@ -109,15 +109,27 @@ def test_cache_filters_utc_candles(tmp_path: Path, start: datetime, end: datetim
     assert [k.timestamp for k in hit.data] == list(times[1:3])
 
 
+def _backfill_batch(symbol, interval, start_time, end_time, limit):
+    """Return an adapter record at the start of each requested window."""
+    from dgbit_data.adapters import Exchange, Kline, KlineData
+    from dgbit_data.adapters.base import ms_to_utc
+
+    return KlineData(
+        symbol=symbol, exchange=Exchange.BYBIT, interval=interval,
+        data=[Kline(ms_to_utc(start_time), 1, 2, 1, 2, 10)],
+    )
+
+
 @pytest.mark.parametrize("interval", ["W", "M"])
 def test_calendar_backfill_uses_one_batch(interval: str) -> None:
     from unittest.mock import Mock
 
+    from dgbit_data.adapters import Interval as AdapterInterval
     from dgbit_data.service import DataService
 
     service = DataService.__new__(DataService)
     adapter = Mock()
-    adapter.get_klines.return_value.count = 3
+    adapter.get_klines.side_effect = _backfill_batch
     service.adapters = {"bybit": adapter}
     service.cache_manager = Mock()
     start = datetime(2025, 1, 1, tzinfo=UTC)
@@ -130,8 +142,10 @@ def test_calendar_backfill_uses_one_batch(interval: str) -> None:
     assert result["success"], result
     assert result["data"]["batches"] == 1
     adapter.get_klines.assert_called_once_with(
-        symbol="BTCUSDT", interval=interval, start_time=start, end_time=end, limit=1000,
+        symbol="BTCUSDT", interval=AdapterInterval.W1 if interval == "W" else AdapterInterval.MN1,
+        start_time=int(start.timestamp() * 1000), end_time=int(end.timestamp() * 1000), limit=1000,
     )
+    assert service.cache_manager.save.call_args.args[0].interval.value == interval
 
 
 def test_backfill_window_respects_calendar_and_inclusive_end(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -159,7 +173,7 @@ def test_backfill_resumes_at_next_month_without_erasing_first_batch(monkeypatch:
     monkeypatch.setattr(service, "_BATCH_LIMIT", 2)
     data_service = service.DataService.__new__(service.DataService)
     adapter = Mock()
-    adapter.get_klines.return_value.count = 2
+    adapter.get_klines.side_effect = _backfill_batch
     data_service.adapters = {"bybit": adapter}
     data_service.cache_manager = Mock()
     result = data_service.handle_backfill({
@@ -169,6 +183,7 @@ def test_backfill_resumes_at_next_month_without_erasing_first_batch(monkeypatch:
 
     assert result["success"], result
     assert result["data"]["batches"] == 2
-    assert adapter.get_klines.call_args_list[1].kwargs["start_time"] == datetime(2025, 3, 1, tzinfo=UTC)
+    march = datetime(2025, 3, 1, tzinfo=UTC)
+    assert adapter.get_klines.call_args_list[1].kwargs["start_time"] == int(march.timestamp() * 1000)
     data_service.cache_manager.delete.assert_called_once()
     assert data_service.cache_manager.save.call_count == 2
