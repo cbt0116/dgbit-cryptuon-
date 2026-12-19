@@ -68,19 +68,26 @@ class CacheManager:
         df["_exchange"] = kline_data.exchange.value
         df["_interval"] = kline_data.interval.value
 
-        # Save to Parquet
+        # Save to Parquet, merging with what is already cached
         if cache_path.exists():
-            # Append to existing file
             existing = pd.read_parquet(cache_path)
             # Combine and remove duplicates based on timestamp
             combined = pd.concat([existing, df], ignore_index=True)
             combined = combined.drop_duplicates(subset=["timestamp"], keep="last")
             combined = combined.sort_values("timestamp")
-            combined.to_parquet(cache_path, index=False)
         else:
-            df.to_parquet(cache_path, index=False)
+            combined = df
+        combined.to_parquet(cache_path, index=False)
 
-        # Update metadata
+        # Metadata describes the whole file, not only this batch
+        if combined.empty:
+            start_time, end_time = kline_data.start_time, kline_data.end_time
+        else:
+            timestamps = pd.to_datetime(combined["timestamp"], utc=True)
+            start_time = timestamps.min().to_pydatetime()
+            end_time = timestamps.max().to_pydatetime()
+        record_count = len(combined)
+
         meta_path = self._get_metadata_path(cache_path)
         file_size = cache_path.stat().st_size
         last_updated = datetime.now(UTC)
@@ -88,9 +95,9 @@ class CacheManager:
             "symbol": kline_data.symbol,
             "exchange": kline_data.exchange.value,
             "interval": kline_data.interval.value,
-            "start_time": kline_data.start_time.isoformat(),
-            "end_time": kline_data.end_time.isoformat(),
-            "record_count": len(df),
+            "start_time": start_time.isoformat(),
+            "end_time": end_time.isoformat(),
+            "record_count": record_count,
             "file_size": file_size,
             "last_updated": last_updated.isoformat(),
         }
@@ -103,9 +110,9 @@ class CacheManager:
             symbol=kline_data.symbol,
             exchange=kline_data.exchange,
             interval=kline_data.interval,
-            start_time=kline_data.start_time,
-            end_time=kline_data.end_time,
-            record_count=len(df),
+            start_time=start_time,
+            end_time=end_time,
+            record_count=record_count,
             file_path=str(cache_path),
             file_size_bytes=file_size,
             last_updated=last_updated,
@@ -204,7 +211,7 @@ class CacheManager:
                 start_time=datetime.fromisoformat(meta["start_time"]),
                 end_time=datetime.fromisoformat(meta["end_time"]),
                 record_count=meta["record_count"],
-                file_path=meta["symbol"],
+                file_path=str(cache_path),
                 file_size_bytes=meta["file_size"],
                 last_updated=datetime.fromisoformat(meta["last_updated"]),
                 is_complete=False,
@@ -226,7 +233,11 @@ class CacheManager:
                 with open(meta_path) as f:
                     meta = json.load(f)
 
-                file_path = meta_path.with_suffix(".parquet")
+                file_path = self._get_cache_path(
+                    meta["symbol"],
+                    Exchange(meta["exchange"]),
+                    Interval(meta["interval"]),
+                )
                 file_size = file_path.stat().st_size if file_path.exists() else 0
 
                 total_size += file_size
