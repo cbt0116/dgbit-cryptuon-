@@ -93,6 +93,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         Interval.H1: "60",
         Interval.H4: "240",
         Interval.D1: "D",
+        Interval.W1: "W",
+        Interval.MN1: "M",
     }
 
     def __init__(
@@ -181,8 +183,12 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         Returns:
             KlineData object
         """
+        try:
+            bybit_interval = self.INTERVAL_MAP[interval]
+        except KeyError as exc:
+            raise ValueError(f"Unsupported Bybit interval: {interval!r}") from exc
+
         session = self._get_session()
-        bybit_interval = self.INTERVAL_MAP.get(interval, "1")
 
         try:
             params = {
