@@ -122,6 +122,10 @@ These affect what an agent can do today; the skills tell it about each one.
   ([#27](https://github.com/cryptuon/dgbit/issues/27)).
 - The backtester's modelling problems (sizing, fills, fees, drawdown, no Sharpe) are collected in
   [#32](https://github.com/cryptuon/dgbit/issues/32).
+  Maximum drawdown now uses the running equity peak (the fix for
+  [#24](https://github.com/cryptuon/dgbit/issues/24)); older versions used the global peak
+  and could overstate it. The equity curve still tracks realised capital only and omits
+  losses inside open trades.
 - There is no paper-trading mode yet ([#31](https://github.com/cryptuon/dgbit/issues/31)).
 
 ## Troubleshooting

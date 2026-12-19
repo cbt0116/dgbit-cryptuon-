@@ -17,7 +17,7 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 
 - `win_rate`, `avg_return` and `profit_factor` are computed on returns **before fees**. Only `total_return` and `final_capital` include fees. A profit factor above 1 with a negative `total_return` is common; quote `total_return`.
 - `win_rate` and `total_return` are fractions, not percentages.
-- `max_drawdown` is measured against the run's highest equity, not the running peak, so it can be overstated (#24). The equity curve holds realised capital only, so losses inside an open trade never show up.
+- `max_drawdown` is measured against the running equity peak. Versions before the #24 fix used the run's highest equity and could overstate it. The equity curve holds realised capital only, so losses inside an open trade never show up.
 - There is no Sharpe ratio, Sortino ratio or exposure. Do not report one unless you computed it yourself, and say how.
 - Metrics cover only the test slice: the rows after `train_split` (default the last 30%). The last candle is never evaluated and a position still open at the end is dropped.
 
@@ -47,7 +47,7 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 Strategy:    <name and get_config()>, set on bt.strategy: yes/no
 Code:        dgbit <commit or version>; exit bug (#37) fixed: yes/no/patched by hand
 Data:        <source>, <symbol> <interval>, <first> to <last>, <rows> rows, test slice <rows>
-Result:      total_return <x> after fees (buy and hold <y>), <n> trades, max_drawdown <z> (global-peak, #24)
+Result:      total_return <x> after fees (buy and hold <y>), <n> trades, max_drawdown <z> (running peak, realised capital only; verify #24 fix)
 Not in it:   slippage, sizing, funding, open-position losses, Sharpe
 Search:      <k> variants tried / unknown
 Verdict:     <one line; "not evidence of an edge" unless the checks above hold up>

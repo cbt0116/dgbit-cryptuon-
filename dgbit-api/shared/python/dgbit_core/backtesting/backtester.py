@@ -246,11 +246,14 @@ class Backtester:
         gross_loss = abs(sum(r for r in returns if r < 0))
         profit_factor = gross_profit / gross_loss if gross_loss > 0 else float('inf')
 
-        # Max drawdown
+        # Max drawdown from each equity value's preceding peak.
         equity = [e['capital'] for e in self.equity_curve]
-        max_equity = max(equity)
-        drawdowns = [(max_equity - e) / max_equity for e in equity]
-        max_drawdown = max(drawdowns) if drawdowns else 0.0
+        peak = equity[0] if equity else 0.0
+        max_drawdown = 0.0
+        for capital in equity:
+            peak = max(peak, capital)
+            if peak > 0:
+                max_drawdown = max(max_drawdown, (peak - capital) / peak)
 
         return {
             'total_trades': len(closed_positions),
