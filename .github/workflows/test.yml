@@ -1,16 +1,17 @@
 name: Tests
 
-on:
-  push:
-    branches: [main, develop]
-  pull_request:
-    branches: [main]
+on: [push, pull_request]
 
 permissions:
   contents: read
 
 jobs:
   test:
+    # Keep the Python checks on their original branches. The UI builds on every ref.
+    if: &python-branches >-
+      github.base_ref == 'main' ||
+      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -39,6 +40,7 @@ jobs:
           pytest tests/ -v --tb=short --disable-socket --allow-unix-socket
 
   type-check:
+    if: *python-branches
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,3 +59,24 @@ jobs:
       - name: Run type checking
         run: |
           mypy dgbit-api/src --ignore-missing-imports || true
+
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dgbit-ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: dgbit-ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build dashboard
+        run: npm run build
