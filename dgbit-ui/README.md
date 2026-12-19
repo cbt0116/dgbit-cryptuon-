@@ -1,12 +1,19 @@
 # dgbit-ui
 
-Vue 3 + Tailwind single-page app that surfaces dgbit analytics, job state, and controls for running backtests/trading sessions.
+The Vue 3 dashboard starts in `src/main.js`. The router in `src/router/index.js`
+loads the screens from `src/views/`.
 
 ## Quickstart
+
+From the repository root, run
+
 ```bash
-cd apps/dgbit-ui
-pnpm install # or npm install / yarn
-pnpm dev
+cd dgbit-ui
+npm ci
+npm run dev
 ```
 
-Set `VITE_API_BASE_URL` in `.env` to point at `dgbit-api`.
+Vite serves the dashboard at `http://localhost:3000` and proxies `/api` to
+`http://localhost:8000`. To change the development proxy, edit `vite.config.js`.
+
+Run `npm run build` in `dgbit-ui` to generate the production files in `dist/`.
