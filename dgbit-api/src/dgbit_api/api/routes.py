@@ -7,6 +7,8 @@ from dgbit_api.core.logging import get_logger
 from dgbit_api.db.models import BacktestPayloadSchema, JobStatus, JobType
 from dgbit_api.infra.messaging import get_api_client
 from dgbit_api.services.job_service import JobService
+from dgbit_data.adapters.base import Interval as AdapterInterval
+from dgbit_data.models import Interval
 
 # Import service bus clients
 from dgbit_services import DataServiceClient
@@ -206,7 +208,7 @@ async def list_symbols(exchange: str = Query("bybit", description="Exchange name
 @router.get("/data/klines", tags=["data"], summary="Get kline data")
 async def get_klines(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
-    interval: str = Query("1h", description="Time interval"),
+    interval: AdapterInterval | Interval = Query(AdapterInterval.H1, description="Time interval"),
     limit: int = Query(100, ge=1, le=1000, description="Number of records"),
     use_cache: bool = Query(True, description="Use cached data if available"),
 ) -> dict:
@@ -214,7 +216,7 @@ async def get_klines(
     client = get_data_client()
     response = await client.get_klines(
         symbol=symbol,
-        interval=interval,
+        interval=Interval(interval.value).value,
         limit=limit,
         use_cache=use_cache,
     )
