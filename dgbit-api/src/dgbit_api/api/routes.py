@@ -242,9 +242,12 @@ async def clear_cache() -> dict:
 # =============================================================================
 # Strategy Service Endpoints
 # =============================================================================
+# The strategy and execution clients block while they wait for the service,
+# so these handlers are plain `def`: FastAPI runs them in its thread pool and
+# the event loop stays free.
 
 @router.get("/strategies", tags=["strategies"], summary="List available strategies")
-async def list_strategies() -> dict:
+def list_strategies() -> dict:
     """Get list of available trading strategies."""
     client = get_strategy_client()
     response = client.list_strategies()
@@ -252,7 +255,7 @@ async def list_strategies() -> dict:
 
 
 @router.post("/strategies/{strategy_name}/signal", tags=["strategies"], summary="Generate signal")
-async def generate_signal(
+def generate_signal(
     strategy_name: str,
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
 ) -> dict:
@@ -280,21 +283,21 @@ class ClosePositionRequest(BaseModel):
 
 
 @router.get("/execution/orders", tags=["execution"], summary="List orders")
-async def list_orders(symbol: str | None = None, status: str | None = None) -> dict:
+def list_orders(symbol: str | None = None, status: str | None = None) -> dict:
     """Get all orders."""
     client = get_execution_client()
     return client.get_orders(symbol=symbol, status=status)
 
 
 @router.get("/execution/orders/{order_id}", tags=["execution"], summary="Get order")
-async def get_order(order_id: str) -> dict:
+def get_order(order_id: str) -> dict:
     """Get order status."""
     client = get_execution_client()
     return client.get_order(order_id)
 
 
 @router.post("/execution/orders", tags=["execution"], summary="Create order")
-async def create_order(request: OrderRequest) -> dict:
+def create_order(request: OrderRequest) -> dict:
     """Create a new order."""
     client = get_execution_client()
     return client.create_order(
@@ -307,35 +310,35 @@ async def create_order(request: OrderRequest) -> dict:
 
 
 @router.delete("/execution/orders/{order_id}", tags=["execution"], summary="Cancel order")
-async def cancel_order(order_id: str, symbol: str) -> dict:
+def cancel_order(order_id: str, symbol: str) -> dict:
     """Cancel an order."""
     client = get_execution_client()
     return client.cancel_order(order_id, symbol)
 
 
 @router.get("/execution/positions", tags=["execution"], summary="List positions")
-async def list_positions(symbol: str = None) -> dict:
+def list_positions(symbol: str = None) -> dict:
     """Get all positions."""
     client = get_execution_client()
     return client.get_positions(symbol=symbol)
 
 
 @router.get("/execution/balance", tags=["execution"], summary="Get balance")
-async def get_balance() -> dict:
+def get_balance() -> dict:
     """Get account balance."""
     client = get_execution_client()
     return client.get_balance()
 
 
 @router.post("/execution/positions/close", tags=["execution"], summary="Close position")
-async def close_position(request: ClosePositionRequest) -> dict:
+def close_position(request: ClosePositionRequest) -> dict:
     """Close a position."""
     client = get_execution_client()
     return client.close_position(request.symbol, request.side)
 
 
 @router.get("/execution/ping", tags=["execution"], summary="Ping execution service")
-async def ping_execution() -> dict:
+def ping_execution() -> dict:
     """Check if execution service is available."""
     client = get_execution_client()
     return client._send("ping", {})

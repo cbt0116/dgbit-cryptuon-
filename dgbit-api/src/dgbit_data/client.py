@@ -4,7 +4,6 @@ NNG Client for the dgbit Data Service.
 Provides a convenient interface for other services to fetch market data.
 """
 
-import asyncio
 import json
 import sys
 from datetime import datetime
@@ -15,8 +14,7 @@ from typing import Any
 SRC_DIR = Path(__file__).parent.parent
 sys.path.insert(0, str(SRC_DIR))
 
-import pynng
-
+from dgbit_core.nng import DEFAULT_TIMEOUT_MS, request_reply
 from dgbit_data.models import Exchange, Interval, KlineData, ServiceRequest
 
 
@@ -33,7 +31,7 @@ class DataServiceClient:
     def __init__(
         self,
         address: str = "ipc:///tmp/dgbit_data.ipc",
-        timeout_ms: int = 30000,
+        timeout_ms: int = DEFAULT_TIMEOUT_MS,
     ):
         """
         Initialize client.
@@ -44,42 +42,20 @@ class DataServiceClient:
         """
         self.address = address
         self.timeout_ms = timeout_ms
-        self._socket: pynng.Req0 | None = None
-
-    def _get_socket(self) -> pynng.Req0:
-        """Get or create socket."""
-        if self._socket is None:
-            self._socket = pynng.Req0(dial=self.address, block=False)
-        return self._socket
 
     def _send_request(self, command: str, payload: dict[str, Any] = None) -> dict[str, Any]:
-        """Send a request to the data service."""
-        socket = self._get_socket()
-
+        """Send a request to the data service and wait for the reply."""
         request = ServiceRequest(
             command=command,
             payload=payload or {},
         )
 
-        data = json.dumps(request.model_dump()).encode("utf-8")
-
-        def _send_recv():
-            socket.send(data)
-            return socket.recv()
-
-        loop = asyncio.new_event_loop()
-        try:
-            response_bytes = loop.run_in_executor(None, _send_recv)
-            response_dict = json.loads(response_bytes.decode("utf-8"))
-            return response_dict
-        finally:
-            loop.close()
+        data = json.dumps(request.model_dump(mode="json")).encode("utf-8")
+        reply = request_reply(self.address, data, self.timeout_ms)
+        return json.loads(reply.decode("utf-8"))
 
     def close(self):
-        """Close the connection."""
-        if self._socket:
-            self._socket.close()
-            self._socket = None
+        """Close the client. Each request opens its own socket, so there is nothing to release."""
 
     def get_klines(
         self,

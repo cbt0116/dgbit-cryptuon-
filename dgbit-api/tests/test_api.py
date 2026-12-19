@@ -103,3 +103,25 @@ class TestJobsEndpoint:
         response = client.post("/api/jobs/nonexistent-uuid/cancel")
 
         assert response.status_code in [404, 400, 500]
+
+
+class TestStrategyEndpointsOnMainApp:
+    """Strategy routes on the real app, with the strategy service client mocked."""
+
+    def test_list_strategies(self, monkeypatch):
+        from unittest.mock import Mock
+
+        from dgbit_api.api import routes
+        from dgbit_api.main import app
+        from dgbit_services.strategy import StrategyClient
+
+        strategy_client = Mock(spec=StrategyClient)
+        strategy_client.list_strategies.return_value = {"success": True, "data": [{"name": "rsi"}]}
+        monkeypatch.setattr(routes, "_strategy_client", strategy_client)
+
+        # No `with` block, so the lifespan (database start-up) does not run.
+        response = TestClient(app).get("/api/strategies")
+
+        assert response.status_code == 200
+        assert response.json() == {"success": True, "data": [{"name": "rsi"}]}
+        strategy_client.list_strategies.assert_called_once_with()
