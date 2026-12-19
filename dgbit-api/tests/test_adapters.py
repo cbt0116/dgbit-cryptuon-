@@ -268,6 +268,7 @@ class TestAdapterInterface:
         assert hasattr(adapter, "create_order")
 
 
+@pytest.mark.network
 class TestAdapterHealthCheck:
     """Test adapter health checks."""
 
@@ -296,6 +297,7 @@ class TestAdapterHealthCheck:
             pytest.skip(f"Network error: {e}")
 
 
+@pytest.mark.network
 class TestAdapterKlines:
     """Test adapter kline fetching."""
 

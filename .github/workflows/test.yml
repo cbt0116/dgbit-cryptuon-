@@ -36,7 +36,7 @@ jobs:
       - name: Run tests
         run: |
           cd dgbit-api
-          pytest tests/ -v --tb=short
+          pytest tests/ -v --tb=short --disable-socket --allow-unix-socket
 
   type-check:
     runs-on: ubuntu-latest

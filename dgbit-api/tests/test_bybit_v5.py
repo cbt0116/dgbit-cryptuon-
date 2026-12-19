@@ -48,6 +48,16 @@ def test_helpers():
     assert _to_ms(datetime.fromtimestamp(1_700_000_000)) == 1_700_000_000_000
 
 
+@pytest.mark.parametrize("fails", [False, True], ids=["healthy", "unavailable"])
+def test_health_check_uses_server_time(fails):
+    adapter, session = make_adapter()
+    if fails:
+        session.get_server_time.side_effect = RuntimeError("Exchange unavailable")
+
+    assert adapter.health_check() is (not fails)
+    session.get_server_time.assert_called_once_with()
+
+
 def test_get_klines_uses_v5_params_and_sorts_ascending():
     adapter, session = make_adapter()
     # V5 returns newest first
@@ -65,11 +75,10 @@ def test_get_klines_uses_v5_params_and_sorts_ascending():
     start = datetime.fromtimestamp(1_700_000_000)
     result = adapter.get_klines("btcusdt", Interval.M1, start_time=start, end_time=1_700_000_120_000)
 
-    kwargs = session.get_kline.call_args.kwargs
-    assert kwargs["start"] == 1_700_000_000_000
-    assert kwargs["end"] == 1_700_000_120_000
-    assert "startTime" not in kwargs and "endTime" not in kwargs
-    assert kwargs["symbol"] == "BTCUSDT"
+    session.get_kline.assert_called_once_with(
+        category="spot", symbol="BTCUSDT", interval="1", limit=100,
+        start=1_700_000_000_000, end=1_700_000_120_000,
+    )
     assert [k.close for k in result.data] == [1.0, 2.0, 3.0]
 
 
