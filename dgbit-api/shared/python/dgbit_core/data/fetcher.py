@@ -13,6 +13,7 @@ import pandas as pd
 from loguru import logger
 
 from dgbit_core.config import resolve_testnet
+from dgbit_core.data.stream import stream_spot
 
 
 class DataSource(Protocol):
@@ -109,25 +110,8 @@ class BybitDataSource:
         ]
 
     def stream_klines(self, symbol: str, interval: str, callback):
-        """Stream real-time klines."""
-        from pybit.unified_trading import WebSocket
-
-        ws = WebSocket(testnet=self.testnet, channel_type="spot")
-
-        def handle_kline(message):
-            data = message['data']
-            kline_df = pd.DataFrame([{
-                'timestamp': pd.to_datetime(data['timestamp'], unit='ms'),
-                'open': float(data['open']),
-                'high': float(data['high']),
-                'low': float(data['low']),
-                'close': float(data['close']),
-                'volume': float(data['volume']),
-                'turnover': float(data['turnover'])
-            }])
-            callback(kline_df)
-
-        ws.kline_stream(symbol=symbol, interval=interval, callback=handle_kline)
+        """Stream confirmed candles. Call exit() on the returned socket to stop."""
+        return stream_spot(symbol, interval, callback, testnet=self.testnet)
 
 
 class DataServiceDataSource:
@@ -312,7 +296,7 @@ class DataFetcher:
 
     def stream_klines(self, symbol: str, interval: str, callback):
         """Stream real-time klines."""
-        self.source.stream_klines(symbol, interval, callback)
+        return self.source.stream_klines(symbol, interval, callback)
 
 
 # Backward compatibility
