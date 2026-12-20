@@ -281,7 +281,7 @@ What works today, verified by the test suite (`pytest dgbit-api/tests`, offline)
 In progress or not yet safe for real funds:
 
 - `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter
-- The "risk" step in the execution service is a quantity cap, not real risk management
+- The execution service supports [per-order quantity and notional limits](documentation/docs/api/rest-api.md#order-limits). Both are disabled by default and do not track portfolio exposure.
 - The REST API has no authentication, and CORS allows any origin
 - Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
 
