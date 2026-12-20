@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from pybit.unified_trading import HTTP
 
-from dgbit_data.models import Exchange
+from dgbit_data.models import Exchange, Interval
 from dgbit_data.service import DataService
 from dgbit_services import (
     DataAPIHelper,
@@ -692,6 +692,40 @@ def klines_service(tmp_path):
         ]},
     }
     return service, session
+
+
+def test_backfill_replace_existing_preserves_all_batches(klines_service, monkeypatch):
+    service, session = klines_service
+    monkeypatch.setattr("dgbit_data.service._BATCH_LIMIT", 1)
+    start_ms = 1735689600000
+    timestamps = [start_ms + hour * 3600000 for hour in range(3)]
+
+    def get_kline(**kwargs):
+        return {"result": {"list": [
+            [str(ts), "10", "12", "9", "11", "2", "22"]
+            for ts in [start_ms - 3600000, *timestamps]
+            if kwargs["start"] <= ts <= kwargs["end"]
+        ]}}
+
+    session.get_kline.side_effect = get_kline
+    request = {"symbol": "BTCUSDT", "exchange": "bybit", "interval": "60"}
+    old_time = datetime.fromtimestamp((start_ms - 3600000) / 1000, tz=UTC)
+    seeded = service.handle_backfill({
+        **request, "start_time": old_time, "end_time": old_time,
+    })
+    assert seeded["success"], seeded
+    assert seeded["data"]["total_records"] == 1
+
+    expected = [datetime.fromtimestamp(ts / 1000, tz=UTC) for ts in timestamps]
+    result = service.handle_backfill({
+        **request, "start_time": expected[0], "end_time": expected[-1],
+        "replace_existing": True,
+    })
+    assert result["success"], result
+    assert result["data"]["batches"] == result["data"]["total_records"] == 3
+    cached = service.cache_manager.get("BTCUSDT", Exchange.BYBIT, Interval.H1)
+    assert cached is not None
+    assert [candle.timestamp for candle in cached.data] == expected
 
 
 class TestGetKlines:
