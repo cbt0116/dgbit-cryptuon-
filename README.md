@@ -43,7 +43,9 @@ Whether you're a quantitative trader developing new strategies, a developer buil
 
 ### Why this matters in 2026
 
-Trading infrastructure is moving from hand-run scripts toward systems that are **operated programmatically — increasingly by agents**. Agent-driven trading needs the primitives dgbit is built around: one strategy interface for backtest and live (identical behaviour is a goal, tracked in [ROADMAP.md](ROADMAP.md), not yet a tested guarantee), a REST surface for scheduling backtests and placing orders, and a real-time event stream (`job.*`, `trade.*`, `signal.generated`) an autonomous loop can subscribe and react to.
+Trading infrastructure is moving from hand-run scripts toward systems that are **operated programmatically — increasingly by agents**. dgbit provides a strategy interface, a REST surface for scheduling backtests and placing orders, and a real-time event stream (`job.*`, `trade.*`, `signal.generated`).
+
+An [offline replay](dgbit-api/tests/test_execution_parity.py) compares entry and exit fills and fees for a fixed breakout strategy in the backtester and simulated adapter. Parity with live exchanges remains a [roadmap goal](ROADMAP.md). See the [replay assumptions](documentation/docs/guides/backtesting.md#simulated-execution-replay).
 
 dgbit is not an "AI trading bot" and makes no return claims. It is the honest layer underneath one: a framework whose API, WebSocket events, and plugin strategy model make it straightforward to put a human, a cron job, or an agent in the driver's seat — with Bybit as the primary venue. See [ROADMAP.md](ROADMAP.md) for where this is going and the cheapest path to running it in production.
 
@@ -255,20 +257,21 @@ strategy_registry.register(MyMomentumStrategy)
 
 ### WebSocket Events
 
+Connect before submitting a backtest to follow its status.
+
 ```javascript
-// Connect to event stream
 const ws = new WebSocket('ws://localhost:8000/api/ws/events');
-
-ws.onmessage = (event) => {
-  const data = JSON.parse(event.data);
-  console.log('Event:', data.type, data.payload);
+ws.onmessage = ({ data }) => {
+  const { type, payload } = JSON.parse(data);
+  if (type.startsWith('job.')) console.log(type, payload.job_id, payload.status);
 };
-
-// Event types: job.created, job.completed, job.failed, 
-//              trade.entered, trade.exited, signal.generated
 ```
 
-The REST API and this event stream are what make dgbit **drivable by something other than a person**. A scheduler, a CI job, or an autonomous agent can POST a backtest, poll `/api/jobs/{uuid}` for the result, request a signal from `/api/strategies/{name}/signal`, place an order via `/api/execution/orders`, and subscribe to `job.*` / `trade.*` / `signal.generated` events to close the loop — the same surface a human uses from the dashboard. dgbit does not ship an agent; it ships the operable substrate one runs on.
+The stream emits `job.created`, `job.started`, `job.completed`, `job.failed` and
+`job.cancelled`. To follow one job, connect to `/api/ws/jobs/{job_uuid}`.
+Use `GET /api/jobs/{job_uuid}` for results, error details or the latest state
+after reconnecting. See the [WebSocket reference](documentation/docs/api/websocket.md)
+for the message format and delivery limits.
 
 **Coding agents.** This repository is also a Claude Code and Codex plugin with skills for writing strategies, backtesting them and reviewing the results: `claude plugin marketplace add cryptuon/dgbit` then `claude plugin install dgbit@dgbit`. The skills are backtest-only: they never place orders or handle API keys. See [Coding Agents](https://docs.cryptuon.com/dgbit/guides/coding-agents/) and [`llms.txt`](llms.txt).
 
@@ -284,7 +287,7 @@ What works today, verified by the test suite (`pytest dgbit-api/tests`, offline)
 In progress or not yet safe for real funds:
 
 - `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter
-- The "risk" step in the execution service is a quantity cap, not real risk management
+- The execution service supports [per-order quantity and notional limits](documentation/docs/api/rest-api.md#order-limits). Both are disabled by default and do not track portfolio exposure.
 - The REST API has no authentication, and CORS allows any origin
 - Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
 
@@ -312,7 +315,7 @@ DEFAULT_INTERVAL=1
 
 # Service bus addresses
 NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_evt.ipc
+NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
 ```
 
 ## Documentation

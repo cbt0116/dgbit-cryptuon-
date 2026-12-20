@@ -8,6 +8,7 @@ from dgbit_api.core.config import settings
 from dgbit_api.core.logging import setup_logging
 from dgbit_api.db.connection import close_db, init_db
 from dgbit_api.db.models import BacktestPayloadSchema
+from dgbit_api.infra.job_events import publish_worker_events
 from dgbit_api.infra.messaging import NNGWorker
 from dgbit_api.services.job_service import JobService
 from dgbit_core.backtesting.backtester import BacktestConfig, Backtester
@@ -44,6 +45,9 @@ def run_backtest_job(payload: dict[str, Any], fetcher: BybitDataFetcher) -> dict
                 "symbol": t.symbol,
                 "price": t.price,
                 "quantity": t.quantity,
+                "fee": t.fee,
+                "side": t.side.value,
+                "exit_type": t.exit_type,
                 "capital": t.capital,
                 "pnl": t.pnl,
                 "pnl_pct": t.pnl_pct,
@@ -113,7 +117,8 @@ def main() -> None:
     """Entry point for the ``dgbit-worker`` console script."""
     setup_logging(log_level=settings.log_level)
     try:
-        asyncio.run(run_backtest_worker())
+        with publish_worker_events(settings.nng_event_address):
+            asyncio.run(run_backtest_worker())
     except KeyboardInterrupt:
         logger.info("Worker interrupted by user")
 

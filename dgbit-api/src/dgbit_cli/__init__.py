@@ -13,6 +13,7 @@ Commands:
     trade        Trading operations (orders, positions)
     job          Job management
     backtest     Run backtests
+    paper        Simulate trades on confirmed candles
     dashboard    Start web dashboard
     init         Initialize configuration
 
@@ -31,6 +32,8 @@ from pathlib import Path
 
 import click
 from loguru import logger
+
+from dgbit_cli.paper import paper
 
 # =============================================================================
 # CLI Groups
@@ -60,6 +63,9 @@ def cli(ctx, verbose, log_level):
     ctx.ensure_object(dict)
     ctx.obj["verbose"] = verbose
     ctx.obj["log_level"] = level
+
+
+cli.add_command(paper)
 
 
 # =============================================================================

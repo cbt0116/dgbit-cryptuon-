@@ -51,8 +51,11 @@ def test_backtest_jobs_apply_settings_independently(fetcher, monkeypatch):
     assert strategies[0].period == 2
     assert result["initial_capital"] == 2500
     assert result["trades"][0]["symbol"] == "ETHUSDT"
-    assert result["trades"][0]["capital"] == 2500
-    assert result["trades"][1]["pnl_pct"] == pytest.approx(3.0)
+    assert result["trades"][0]["capital"] == 2475  # entry fee debited immediately
+    assert result["trades"][0]["fee"] == 25
+    assert result["trades"][0]["side"] == "long"
+    assert result["trades"][1]["exit_type"] == "take_profit"
+    assert result["trades"][1]["pnl_pct"] == pytest.approx(2.95)  # exit costs 1% of 105%
     assert result["metrics"]["profit_factor"] is None
     json.dumps(result, allow_nan=False)
 

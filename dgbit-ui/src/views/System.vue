@@ -22,7 +22,14 @@
       <div class="card">
         <div class="card-header flex justify-between">
           <span>Job Queue</span>
-          <select v-model="jobFilter" class="input text-sm"><option value="">All</option><option value="pending">Pending</option><option value="running">Running</option><option value="completed">Completed</option></select>
+          <select v-model="jobFilter" class="input text-sm">
+            <option value="">All</option>
+            <option value="pending">Pending</option>
+            <option value="running">Running</option>
+            <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
         </div>
         <div v-if="filteredJobs.length === 0" class="text-center py-8 text-gray-400">No jobs found</div>
         <div v-else class="space-y-2">
@@ -54,7 +61,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import wsService from '@/services/websocket'
 import { useSystemStore } from '@/stores/system'
 
 const systemStore = useSystemStore()
@@ -69,12 +77,28 @@ const services = ref([
 ])
 
 const health = ref({ api: true, database: true })
-const jobs = ref([
-  { uuid: 'abc12345', job_type: 'backtest', status: 'completed' },
-  { uuid: 'def67890', job_type: 'data_fetch', status: 'running' },
-])
+const jobEvents = ['job.created', 'job.started', 'job.completed', 'job.failed', 'job.cancelled']
+const filteredJobs = computed(() => systemStore.jobs.filter(job => !jobFilter.value || job.status === jobFilter.value))
 
-const filteredJobs = computed(() => jobFilter.value ? jobs.value.filter(j => j.status === jobFilter.value) : jobs.value)
+function updateJob({ job_id, job_type, status }) {
+  const existing = systemStore.jobs.find(job => job.uuid === job_id)
+  if (existing) {
+    existing.status = status
+  } else {
+    systemStore.jobs.unshift({ uuid: job_id, job_type, status })
+    systemStore.jobs.length = Math.min(systemStore.jobs.length, 50)
+  }
+}
 
-onMounted(() => { systemStore.fetchHealth() })
+onMounted(() => {
+  systemStore.fetchHealth()
+  systemStore.fetchJobs()
+  wsService.on('connected', systemStore.fetchJobs)
+  jobEvents.forEach(name => wsService.on(name, updateJob))
+})
+
+onUnmounted(() => {
+  wsService.off('connected', systemStore.fetchJobs)
+  jobEvents.forEach(name => wsService.off(name, updateJob))
+})
 </script>

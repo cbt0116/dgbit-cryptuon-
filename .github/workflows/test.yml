@@ -7,16 +7,11 @@ permissions:
 
 jobs:
   test:
-    # Keep the Python checks on their original branches. The UI builds on every ref.
-    if: &python-branches >-
-      github.base_ref == 'main' ||
-      github.ref == 'refs/heads/main' ||
-      github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,18 +24,23 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,mcp]"
 
       - name: Run linting
         run: ruff check .
 
-      - name: Run tests
-        run: |
-          cd dgbit-api
+      - name: Run offline tests with coverage
+        working-directory: dgbit-api
+        run: >-
           pytest tests/ -v --tb=short --disable-socket --allow-unix-socket
+          --cov=dgbit_api --cov=dgbit_services --cov=dgbit_data --cov=dgbit_core
+          --cov-report=term-missing
 
   type-check:
-    if: *python-branches
+    if: >-
+      github.base_ref == 'main' ||
+      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

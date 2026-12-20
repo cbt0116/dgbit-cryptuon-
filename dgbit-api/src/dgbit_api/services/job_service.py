@@ -5,6 +5,7 @@ from loguru import logger
 from tortoise.expressions import Q
 
 from dgbit_api.db.models import Job, JobStatus, JobType
+from dgbit_api.infra.job_events import notify
 
 
 class JobService:
@@ -20,6 +21,7 @@ class JobService:
             payload=json.dumps(payload),
         )
         await job.save()
+        notify(job)
         logger.info(f"Created job {job.uuid} of type {job_type.value}")
         return job
 
@@ -61,6 +63,7 @@ class JobService:
         if job:
             job.mark_running()
             await job.save()
+            notify(job)
             logger.info(f"Job {job_uuid} marked as running")
         return job
 
@@ -71,6 +74,7 @@ class JobService:
         if job:
             job.mark_complete(result)
             await job.save()
+            notify(job)
             logger.info(f"Job {job_uuid} marked as completed")
         return job
 
@@ -81,8 +85,16 @@ class JobService:
         if job:
             job.mark_failed(reason)
             await job.save()
+            notify(job)
             logger.error(f"Job {job_uuid} marked as failed: {reason}")
         return job
+
+    @staticmethod
+    async def mark_cancelled(job: Job) -> None:
+        """Record cancellation without signalling the running worker."""
+        job.status = JobStatus.CANCELLED.value
+        await job.save()
+        notify(job)
 
     @staticmethod
     async def pending_jobs() -> list[Job]:

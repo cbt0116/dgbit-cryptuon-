@@ -4,13 +4,14 @@ Notes for coding agents (and humans) working on dgbit, a Python framework to bac
 
 ## Commands
 
-These match `.github/workflows/test.yml` (Python 3.11 and 3.12):
+These match `.github/workflows/test.yml` on Python 3.11, 3.12 and 3.13.
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"                      # installs dgbit-api/src and dgbit-api/shared/python
 ruff check .                                 # lint (must pass in CI)
-cd dgbit-api && pytest tests/ -v --tb=short  # all tests, offline except a few that skip on network errors
+cd dgbit-api && pytest tests/ -v --tb=short --disable-socket --allow-unix-socket \
+  --cov=dgbit_api --cov=dgbit_services --cov=dgbit_data --cov=dgbit_core --cov-report=term-missing
 pytest tests/test_bybit_v5.py                # one file
 mypy dgbit-api/src --ignore-missing-imports  # informational only; CI ignores the result
 ```
@@ -80,5 +81,5 @@ UI: `cd dgbit-ui && npm ci && npm run build` (Vue 3 + Vite; there are no UI test
 - `commands/doctor.md` must stay free of side effects: no network, no files written, no orders, no key values printed. `commands/backtest.md` runs the two skills.
 - The skills name current bugs and their issues (#19 to #24, #27, #31, PR #37). When you fix one of them, update the skills, `llms.txt` and the docs page in the same PR.
 - Safety rules in the skills are not optional: backtest-only by default, explicit user confirmation before any order (testnet included), never handle API keys in prompts or files. Do not weaken them.
-- No `.mcp.json` until a real MCP server exists (#35). When it lands, add `.mcp.json` that runs it and fails with an install hint if it is missing.
+- `.mcp.json` launches the optional `dgbit-mcp` stdio server. Keep its tools read-only, cached-only and free of exchange keys. Install `.[dev,mcp]` to run the in-process tests.
 - Check the plugin with `claude plugin validate .` and keep `plugin.json` and `marketplace.json` valid JSON.

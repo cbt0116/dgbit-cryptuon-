@@ -11,7 +11,7 @@ dgbit can place orders on Bybit. This skill does not.
 
 - Work only with backtests on historical candles. Do not call `dgbit trade ...`, `POST /api/execution/orders`, `create_order`, `close_position`, `RealtimeTrader` or the execution service, on testnet or mainnet, unless the user explicitly asks for that exact action in this conversation. Before any order, even on testnet, show the exchange, testnet or mainnet, symbol, side, type, quantity and price, and wait for the user to confirm.
 - Never ask for, read, print, paste or write API keys or secrets. Candles are public: neither `BybitDataFetcher` nor this skill needs a key. If keys are needed for something the user asked for, they belong in the user's environment (`BYBIT_API_KEY`, `BYBIT_API_SECRET`) or `.env`, set by the user; never in a prompt, a file you write, a command line or a commit.
-- Live execution is experimental: the execution service still has pre-V5 trading methods (issue #3), and `RealtimeTrader` does not run (#31). After the #26 fix, `BYBIT_TESTNET` is read and defaults to true; explicit constructor settings or service environment flags override it. There is no paper-trading mode yet. Say so if the user asks to "go live".
+- Live execution remains experimental because the execution service still uses pre-V5 methods (#3). `BYBIT_TESTNET` defaults to true (#26). The new `dgbit paper run` command replaces `RealtimeTrader` (#31) with simulated fills on public testnet candles or local CSV data. Only start paper sessions on explicit request. They never authorise exchange orders.
 - A backtest result is not a reason to trade. Hand it to the `dgbit-review` skill first.
 
 ## The strategy interface
@@ -50,12 +50,12 @@ class Momentum(BaseStrategy):
 strategy_registry.register(Momentum)      # raises ValueError if the name is taken
 ```
 
-- `generate_signal` gets every candle up to and including the current one and returns a float, usually 0.0 to 1.0. `should_enter` enters when the signal is strictly above `min_signal_threshold` (default 0.5; 0.75 for `wavelet_reversal`).
-- Exits are fixed take-profit and stop-loss percentages from the entry price: `take_profit_pct` (default 0.002) and `stop_loss_pct` (default 0.005). The default take-profit equals the default round-trip fee (2 x 0.1%), so with defaults a take-profit exit nets about 0%. Set both explicitly.
+- `generate_signal` sees test rows through the current close, optionally capped by `lookback_window`. It returns a float, usually 0.0 to 1.0. The default `should_enter` requires a signal strictly above `min_signal_threshold`.
+- Set `take_profit_pct` and `stop_loss_pct` explicitly. Check both fill fees against the target because they can consume the gross gain.
 - Extra keyword arguments that you do not handle land in `self._extra_params`; they are not attributes. Set every parameter in `__init__`.
 - Use only `data.iloc[-1]` and earlier rows. Do not use `shift(-n)`, centred rolling windows or anything computed on the whole series outside `generate_signal`.
 - Built-in strategies: `wavelet_reversal`, `ma_crossover`, `rsi`, `bollinger_bands`. Importing `dgbit_core.trading` registers them. For all of them a higher signal is a stronger case to enter in `default_direction`; `rsi` and `bollinger_bands` buy oversold markets.
-- Return `TradeDirection.LONG` or `TradeDirection.SHORT` for each entry. If the default is `BOTH`, override `should_enter` to choose a side. A `BOTH` entry raises `ValueError`. Since the #22 fix, shorts use the high for stops and the low for targets. If a candle touches both levels, stop-loss takes precedence for either side.
+- Return `TradeDirection.LONG` or `TradeDirection.SHORT` for each entry. If the default is `BOTH`, override `should_enter` to choose a side. A `BOTH` entry raises `ValueError`. Since the #22 fix, shorts use the high for stops and the low for targets. Unresolved ties go to the stop.
 
 ## Get candles
 
@@ -81,14 +81,14 @@ bt = Backtester(BacktestConfig(initial_capital=10_000, transaction_fee=0.001, tr
 bt.strategy = create_strategy("momentum_20", lookback=20, min_signal_threshold=0.6,
                               take_profit_pct=0.01, stop_loss_pct=0.01)
 result = bt.run(df)
-print(result.metrics)   # dict; there is no Sharpe ratio
+print(result.metrics)
 ```
 
-- `Backtester` always starts with `WaveletReversalStrategy`. Assign `bt.strategy` yourself; `run()` takes only the data.
-- `train_split` (default 0.7) gives the first 70% to `strategy.train()` and simulates only on the last 30%. Metrics cover that 30%.
-- `result.metrics` keys: `total_trades`, `win_rate` (0 to 1), `avg_return` (per trade, before fees), `avg_duration` (minutes), `final_capital`, `total_return` (fraction, after fees), `max_drawdown` (fraction), `profit_factor` (before fees), `wins`, `losses`. `result.trades` lists entries and exits.
+- Set `bt.strategy` explicitly. Pass `intrabar=finer` to `run` only with aligned lower-timeframe data.
+- The initial training fraction defaults to 0.7. `walk_forward_splits` refits on earlier rows before each subsequent test fold. Keep a separate holdout for parameter selection.
+- Check the position budget from `calculate_position_size`, which uses `position_size_pct` and confidence by default. Fills record base quantity and the fee for each side. Report `transaction_fee`, any maker or taker overrides and `slippage`.
+- Closed-trade metrics include fees. Report `total_return`, `max_drawdown`, `open_positions` and `unrealized_pnl`. Open positions are marked at every close, including the last one. Sharpe and Sortino are per candle.
 - `bt.plot_results(df, result)` writes HTML files to `reports/`. Call it only if the user wants charts.
-- Known bug on `main`: the first exit raises `TypeError: unsupported operand type(s) for -: 'NoneType' and 'float'` in `Position.return_pct`, because the position is scored before it is closed. Open PR #37 fixes it. If you hit it, tell the user; do not patch the backtester silently to get a number.
 
 ## Iterate honestly
 

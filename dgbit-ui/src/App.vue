@@ -28,9 +28,9 @@
         <div class="flex items-center gap-2">
           <span
             class="w-2 h-2 rounded-full"
-            :class="apiConnected ? 'bg-green-400' : 'bg-red-400'"
+            :class="connectionStore.connected ? 'bg-green-400' : 'bg-red-400'"
           ></span>
-          <span class="text-sm">{{ apiConnected ? 'Connected' : 'Disconnected' }}</span>
+          <span class="text-sm">{{ connectionStore.connected ? 'Connected' : 'Disconnected' }}</span>
         </div>
       </div>
     </aside>
@@ -43,8 +43,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, onUnmounted } from 'vue'
 import {
   ChartBarIcon,
   CurrencyDollarIcon,
@@ -54,9 +53,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import { useConnectionStore } from '@/stores/connection'
 
-const router = useRouter()
 const connectionStore = useConnectionStore()
-const apiConnected = ref(false)
 
 const navItems = [
   { name: 'Dashboard', path: '/', icon: HomeIcon },
@@ -68,7 +65,6 @@ const navItems = [
 
 onMounted(() => {
   connectionStore.connect()
-  apiConnected.value = connectionStore.connected
 })
 
 onUnmounted(() => {

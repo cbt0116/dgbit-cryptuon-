@@ -44,8 +44,13 @@ config = BacktestConfig(
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `initial_capital` | float | `10000.0` | Starting capital in quote currency |
-| `transaction_fee` | float | `0.001` | Fee per trade (0.001 = 0.1%) |
-| `train_split` | float | `0.7` | Train/test split ratio |
+| `transaction_fee` | float | `0.001` | Default fee fraction per fill |
+| `maker_fee` | float or None | `None` | Override for take-profit limits |
+| `taker_fee` | float or None | `None` | Override for entries and stops |
+| `slippage` | float | `0.0` | Adverse price fraction on taker fills |
+| `train_split` | float | `0.7` | Initial training fraction |
+| `walk_forward_splits` | int | `1` | Number of consecutive test folds with expanding training history |
+| `lookback_window` | int or None | `None` | Maximum test rows per signal, including the current row |
 | `report_dir` | string | `reports` | Directory for HTML reports |
 
 ## Strategy Parameters
