@@ -18,6 +18,7 @@ from dgbit_data.adapters.base import (
     Interval,
     OrderStatus,
     OrderType,
+    PositionSide,
     Side,
 )
 from dgbit_data.adapters.bybit import BybitAdapter, _decimals, _to_ms
@@ -204,7 +205,30 @@ def test_stop_order_is_a_triggered_market_order():
     assert kwargs["orderType"] == "Market"
     assert kwargs["triggerPrice"] == "90000"
     assert kwargs["orderFilter"] == "StopOrder"
+    assert "triggerDirection" not in kwargs
     assert "price" not in kwargs
+
+
+@pytest.mark.parametrize("category", ["linear", "inverse"])
+@pytest.mark.parametrize(("side", "direction"), [(Side.BUY, 1), (Side.SELL, 2)])
+@pytest.mark.parametrize(("kind", "bybit_type"), [
+    (OrderType.STOP, "Market"), (OrderType.STOP_LIMIT, "Limit"),
+])
+def test_derivative_stops_use_trigger_direction(category, side, direction, kind, bybit_type):
+    adapter, session = make_adapter(category)
+    session.place_order.return_value = {"retCode": 0, "result": {"orderId": "stop"}}
+    symbol = "BTCUSDT" if category == "linear" else "BTCUSD"
+    price = 50000 if kind == OrderType.STOP_LIMIT else None
+
+    adapter.create_order(symbol, side, kind, 1, price=price, stop_price=50000)
+
+    kwargs = session.place_order.call_args.kwargs
+    assert kwargs["triggerDirection"] == direction
+    assert kwargs["triggerPrice"] == "50000"
+    assert kwargs["orderType"] == bybit_type
+    assert kwargs.get("price") == (str(price) if price is not None else None)
+    assert "orderFilter" not in kwargs
+    assert "marketUnit" not in kwargs
 
 
 def test_linear_orders_do_not_set_spot_only_fields():
@@ -216,6 +240,112 @@ def test_linear_orders_do_not_set_spot_only_fields():
     kwargs = session.place_order.call_args.kwargs
     assert "marketUnit" not in kwargs
     assert "orderFilter" not in kwargs
+    assert "triggerDirection" not in kwargs
+
+
+def test_spot_positions_never_query_derivatives_or_sell_the_wallet():
+    adapter, session = make_adapter()
+
+    assert adapter.get_positions("BTCUSDT") == []
+    with pytest.raises(NotImplementedError, match="spot"):
+        adapter.close_position("BTCUSDT", PositionSide.LONG)
+
+    assert session.mock_calls == []
+
+
+def test_spot_rejects_reduce_only_instead_of_submitting_a_sale():
+    adapter, session = make_adapter()
+    order = adapter.create_order("BTCUSDT", Side.SELL, OrderType.MARKET, 0.1, reduce_only=True)
+    assert order.status == OrderStatus.REJECTED
+    session.place_order.assert_not_called()
+
+
+@pytest.mark.parametrize(("side", "qty"), [
+    (PositionSide.BOTH, None),
+    (PositionSide.SHORT, None),
+    (PositionSide.LONG, 0),
+    (PositionSide.LONG, -1),
+    (PositionSide.LONG, 2),
+    (PositionSide.LONG, float("nan")),
+])
+def test_close_requires_a_matching_position_and_valid_size(side, qty):
+    adapter, session = make_adapter("linear")
+    session.get_positions.return_value = {"retCode": 0, "result": {"list": [
+        {"symbol": "BTCUSDT", "side": "Buy", "size": "1"},
+    ]}}
+
+    assert adapter.close_position("BTCUSDT", side, qty) == []
+    session.place_order.assert_not_called()
+    session.get_executions.assert_not_called()
+
+
+def test_close_uses_matching_hedge_leg_and_only_reports_confirmed_fills():
+    adapter, session = make_adapter("linear")
+    session.get_positions.return_value = {"retCode": 0, "result": {"list": [
+        {"symbol": "BTCUSDT", "side": "Buy", "size": "2", "positionIdx": 1},
+        {"symbol": "BTCUSDT", "side": "Sell", "size": "0.5", "positionIdx": 2},
+    ]}}
+    session.place_order.return_value = {"retCode": 0, "result": {"orderId": "close1"}}
+    fill = {
+        "orderId": "close1", "symbol": "BTCUSDT", "side": "Buy",
+        "execId": "fill1", "execPrice": "51000", "execQty": "0.1",
+        "execFee": "2.55", "feeCurrency": "USDT", "execTime": "1700000000000",
+    }
+    session.get_executions.side_effect = [
+        {"retCode": 0, "result": {"list": [fill], "nextPageCursor": "page2"}},
+        {"retCode": 0, "result": {"list": [
+            fill,
+            {**fill, "execId": "fill2", "execQty": "0.2", "execPrice": "50900", "execFee": "5.09"},
+            {**fill, "execId": "zero", "execPrice": "0"},
+            {**fill, "execId": "other", "orderId": "another-order"},
+        ]}},
+    ]
+
+    trades = adapter.close_position("btcusdt", PositionSide.SHORT)
+
+    session.get_positions.assert_called_once_with(category="linear", symbol="BTCUSDT")
+    request = session.place_order.call_args.kwargs
+    assert request["qty"] == "0.5"
+    assert request["side"] == "Buy"
+    assert request["reduceOnly"] is True
+    assert request["positionIdx"] == 2
+    session.place_order.assert_called_once()
+    assert session.get_executions.call_count == 2
+    assert session.get_executions.call_args.kwargs == {
+        "category": "linear", "symbol": "BTCUSDT", "orderId": "close1", "cursor": "page2",
+    }
+    trade, second = trades
+    assert (trade.trade_id, trade.order_id, trade.side) == ("fill1", "close1", Side.BUY)
+    assert (trade.price, trade.quantity) == (51000, 0.1)
+    assert (trade.fee, trade.fee_currency) == (2.55, "USDT")
+    assert trade.timestamp == datetime.fromtimestamp(1_700_000_000, UTC)
+    assert (second.trade_id, second.price, second.quantity, second.fee) == ("fill2", 50900, 0.2, 5.09)
+
+
+@pytest.mark.parametrize("status", ["pending", "rejected", "lookup_error"])
+def test_close_never_fabricates_trades_from_order_acknowledgements(status):
+    adapter, session = make_adapter("inverse")
+    session.get_positions.return_value = {"retCode": 0, "result": {"list": [
+        {"symbol": "BTCUSD", "side": "Buy", "size": "10", "positionIdx": 0},
+    ]}}
+    session.place_order.return_value = (
+        {"retCode": 10001, "retMsg": "Rejected"} if status == "rejected"
+        else {"retCode": 0, "result": {"orderId": "pending"}}
+    )
+    session.get_executions.return_value = {"retCode": 0, "result": {"list": []}}
+    if status == "lookup_error":
+        session.get_executions.side_effect = TimeoutError("Unavailable")
+
+    assert adapter.close_position("BTCUSD", PositionSide.LONG, quantity=3) == []
+    request = session.place_order.call_args.kwargs
+    assert request["side"] == "Sell"
+    assert request["qty"] == "3"
+    assert request["reduceOnly"] is True
+    session.place_order.assert_called_once()
+    if status == "rejected":
+        session.get_executions.assert_not_called()
+    else:
+        session.get_executions.assert_called_once()
 
 
 def test_get_order_and_open_orders_use_realtime_endpoint():
