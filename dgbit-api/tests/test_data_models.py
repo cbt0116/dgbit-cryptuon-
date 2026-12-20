@@ -1,9 +1,11 @@
 """Tests for dgbit_data service message models."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from dgbit_data.models import ServiceRequest, ServiceResponse
 
@@ -63,6 +65,53 @@ def test_kline_data_from_dataframe_round_trip():
     assert kd.count == 2
     assert [k.close for k in kd.data] == [1.2, 2.2]
     assert kd.start_time < kd.end_time
+
+
+@st.composite
+def hourly_candles(draw):
+    """Generate nonempty series with valid candle bounds and distinct UTC opens."""
+    from dgbit_data.models import DataSource, Exchange, Interval, KlineBase, KlineData
+
+    start = datetime(2024, 1, 1, tzinfo=UTC)
+    price = st.floats(min_value=0.0001, max_value=1_000_000)
+    volume = st.floats(min_value=0, max_value=1_000_000)
+    rows = draw(st.lists(st.tuples(price, price, price, price, volume), min_size=1, max_size=24))
+    candles = [
+        KlineBase(
+            timestamp=start + timedelta(hours=i),
+            open=opening,
+            high=max(opening, closing, high),
+            low=min(opening, closing, low),
+            close=closing,
+            volume=amount,
+            turnover=amount * closing,
+        )
+        for i, (opening, closing, high, low, amount) in enumerate(rows)
+    ]
+    return KlineData(
+        symbol="ETHUSDT",
+        exchange=draw(st.sampled_from(Exchange)),
+        interval=Interval.H1,
+        source=draw(st.sampled_from(DataSource)),
+        start_time=start,
+        end_time=candles[-1].timestamp,
+        count=len(candles),
+        data=candles,
+    )
+
+
+@given(candles=hourly_candles())
+def test_kline_data_survives_dataframe_round_trip(candles):
+    from dgbit_data.models import KlineData
+
+    restored = KlineData.from_dataframe(
+        candles.to_dataframe(),
+        symbol=candles.symbol,
+        exchange=candles.exchange,
+        interval=candles.interval,
+        source=candles.source,
+    )
+    assert restored == candles
 
 
 @pytest.mark.parametrize(

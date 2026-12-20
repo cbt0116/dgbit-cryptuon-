@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from tortoise.contrib.fastapi import RegisterTortoise
 
+from dgbit_api.api.paper import router as paper_router
 from dgbit_api.api.routes import router
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import setup_logging
@@ -63,6 +64,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(router)
+app.include_router(paper_router, prefix=settings.api_prefix)
 
 
 @app.get("/", tags=["system"], summary="Root ping")

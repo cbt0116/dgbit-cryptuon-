@@ -43,7 +43,9 @@ Whether you're a quantitative trader developing new strategies, a developer buil
 
 ### Why this matters in 2026
 
-Trading infrastructure is moving from hand-run scripts toward systems that are **operated programmatically — increasingly by agents**. Agent-driven trading needs the primitives dgbit is built around: one strategy interface for backtest and live (identical behaviour is a goal, tracked in [ROADMAP.md](ROADMAP.md), not yet a tested guarantee), a REST surface for scheduling backtests and placing orders, and a real-time event stream (`job.*`, `trade.*`, `signal.generated`) an autonomous loop can subscribe and react to.
+Trading infrastructure is moving from hand-run scripts toward systems that are **operated programmatically — increasingly by agents**. dgbit provides a strategy interface, a REST surface for scheduling backtests and placing orders, and a real-time event stream (`job.*`, `trade.*`, `signal.generated`).
+
+An [offline replay](dgbit-api/tests/test_execution_parity.py) compares entry and exit fills and fees for a fixed breakout strategy in the backtester and simulated adapter. Parity with live exchanges remains a [roadmap goal](ROADMAP.md). See the [replay assumptions](documentation/docs/guides/backtesting.md#simulated-execution-replay).
 
 dgbit is not an "AI trading bot" and makes no return claims. It is the honest layer underneath one: a framework whose API, WebSocket events, and plugin strategy model make it straightforward to put a human, a cron job, or an agent in the driver's seat — with Bybit as the primary venue. See [ROADMAP.md](ROADMAP.md) for where this is going and the cheapest path to running it in production.
 
@@ -282,7 +284,7 @@ What works today, verified by the test suite (`pytest dgbit-api/tests`, offline)
 In progress or not yet safe for real funds:
 
 - `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter
-- The "risk" step in the execution service is a quantity cap, not real risk management
+- The execution service supports [per-order quantity and notional limits](documentation/docs/api/rest-api.md#order-limits). Both are disabled by default and do not track portfolio exposure.
 - The REST API has no authentication, and CORS allows any origin
 - Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
 

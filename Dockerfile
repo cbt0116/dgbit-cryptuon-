@@ -4,7 +4,7 @@
 # ============================================
 # Stage 1: Python dependencies
 # ============================================
-FROM python:3.11-slim as python-deps
+FROM python:3.11-slim AS python-deps
 
 WORKDIR /app
 
@@ -14,38 +14,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install pip and upgrade
-RUN pip install --no-cache-dir --upgrade pip
-
-# Copy dependency files
-COPY pyproject.toml ./
-COPY dgbit-api/pyproject.toml ./dgbit-api/
-COPY dgbit-api/shared/python/pyproject.toml ./dgbit-api/shared/python/
-
-# Install dependencies
-RUN pip install --no-cache-dir . || pip install --no-cache-dir \
-    fastapi>=0.115.0 \
-    "uvicorn[standard]>=0.34.0" \
-    pynng>=0.8.1 \
-    pydantic>=2.5.0 \
-    pydantic-settings>=2.5.0 \
-    tortoise-orm>=0.21.0 \
-    aiosqlite>=0.19.0 \
-    pandas>=2.1.0 \
-    numpy>=1.26.0 \
-    pybit>=5.0.0 \
-    pywavelets>=1.5.0 \
-    plotly>=5.18.0 \
-    ccxt>=4.0.0 \
-    loguru>=0.7.2 \
-    click>=8.1.0 \
-    python-json-logger>=2.0.7 \
-    pyarrow>=15.0.0
+# Build the package defined at the repository root, including every wheel package.
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+COPY pyproject.toml README.md ./
+COPY dgbit-api/src/ ./dgbit-api/src/
+COPY dgbit-api/shared/python/dgbit_core/ ./dgbit-api/shared/python/dgbit_core/
+RUN python -m pip install --no-cache-dir --upgrade pip && \
+    python -m pip install --no-cache-dir . && \
+    python -m pip check
 
 # ============================================
 # Stage 2: Production image
 # ============================================
-FROM python:3.11-slim as production
+FROM python:3.11-slim AS production
 
 LABEL maintainer="Dipankar Sarkar <me@dipankar.name>"
 LABEL description="dgbit - Algorithmic Trading Framework for Bybit"
@@ -61,16 +43,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy installed packages from builder
-COPY --from=python-deps /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
-COPY --from=python-deps /usr/local/bin /usr/local/bin
-
-# Copy application code
-COPY dgbit-api/src ./src
-COPY dgbit-api/shared ./shared
-
-# Set Python path
-ENV PYTHONPATH="/app/src:/app/shared/python:${PYTHONPATH}"
+# The installed wheel provides both the API and the shared core.
+COPY --from=python-deps /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
@@ -80,6 +55,9 @@ RUN mkdir -p /app/db /app/reports /app/logs && \
 
 # Switch to non-root user
 USER dgbit
+
+# Fail the production build if the runtime cannot load the packaged application.
+RUN python -c "import dgbit_api.main, dgbit_core"
 
 # Expose API port
 EXPOSE 8000
@@ -94,16 +72,13 @@ CMD ["uvicorn", "dgbit_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
 # ============================================
 # Stage 3: Development image (optional)
 # ============================================
-FROM production as development
+FROM production AS development
 
 USER root
 
-# Install dev dependencies
-RUN pip install --no-cache-dir \
-    pytest>=8.0.0 \
-    pytest-asyncio>=0.24.0 \
-    httpx>=0.27.0 \
-    ruff>=0.4.0
+# Keep hot reload and development dependencies tied to the same project.
+COPY --from=python-deps --chown=dgbit:dgbit /app/ /app/
+RUN python -m pip install --no-cache-dir -e ".[dev]" && python -m pip check
 
 USER dgbit
 
