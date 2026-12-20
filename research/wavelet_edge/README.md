@@ -1,11 +1,18 @@
 # Does the wavelet reversal entry beat random entry after fees?
 
-**The shipped predictor never entered.** A 60-close window with `db1` at
-level 3 gives eight approximation coefficients. `PricePredictor.detect_trend_change`
-requires ten. The score is always zero, so the default strategy and its
-score-matched random control both stayed flat. Changing exits alone made no
-difference. This is an implementation constraint. It leaves the primary
-comparison uninformative.
+**Research only.** This study runs separately from the dgbit package and CI.
+It makes no trading recommendation.
+
+The results apply to the predictor at [`5456bd56`](https://github.com/cryptuon/dgbit/blob/5456bd5682cb512b9337296afe93eabc6539b799/dgbit-api/shared/python/dgbit_core/models/predictor.py),
+before [#73](https://github.com/cryptuon/dgbit/pull/73). The comparison did
+not include the revised default, which uses the finest detail band (`cD1`).
+
+**The default strategy at that revision never entered.** A 60-close window
+with `db1` at level 3 produced eight approximation coefficients, but
+`PricePredictor.detect_trend_change` required ten. Every score was zero, so
+the default strategy and its score-matched random control both stayed flat.
+Changing exits alone made no difference. The primary comparison therefore
+could not measure an entry advantage.
 
 **All 243 active strategy cases lost money after fees.** The signal lost
 less than the median random control in 236 of them. It also closed fewer
@@ -57,9 +64,9 @@ registration. No parameters were chosen using held-out results.
   the elapsed time represented by 60 observations.
 - Q1 supplies initial history. Each of Q2, Q3 and Q4 starts flat with 10,000
   quote units. Each quarter has its own 60-close warm-up, including the
-  current close. The predictor uses the first detail array returned by
-  `wavedec` (coarsest detail), matching the shipped code. A constant
-  window has zero signal.
+  current close. At revision `5456bd56`, the predictor used the first
+  detail array returned by `wavedec` (the coarsest band). The study used
+  that same band. A constant window produced a zero signal.
 - On every eligible bar the random control samples a score with replacement
   from all eligible windows in earlier quarters for that configuration.
   Twenty PCG64 streams (seeds 0–19) advance across folds. All three exit
