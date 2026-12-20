@@ -103,6 +103,7 @@ nav:
     - Custom Strategies: guides/custom-strategies.md
     - Read-only MCP server: guides/mcp.md
     - Coding Agents: guides/coding-agents.md
+    - Troubleshooting: guides/troubleshooting.md
   - API Reference:
     - api/index.md
     - REST API: api/rest-api.md
