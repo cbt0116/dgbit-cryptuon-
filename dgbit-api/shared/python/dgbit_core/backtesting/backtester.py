@@ -1,3 +1,4 @@
+import math
 import os
 from dataclasses import dataclass
 from datetime import datetime
@@ -7,22 +8,50 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from dgbit_core.backtesting.performance import equity_metrics
 from dgbit_core.trading.position import Position, PositionSide
-from dgbit_core.trading.strategy import BaseStrategy, WaveletReversalStrategy
+from dgbit_core.trading.strategy import BaseStrategy, TradeDirection, WaveletReversalStrategy
 
 
 @dataclass
 class BacktestConfig:
     """Configuration for backtesting."""
+
     initial_capital: float = 10000.0
     transaction_fee: float = 0.001  # 0.1%
     train_split: float = 0.7  # 70% train, 30% test
     report_dir: str = "reports"
+    maker_fee: float | None = None  # take-profit limit
+    taker_fee: float | None = None  # market entry and stop
+    slippage: float = 0.0  # adverse fraction on taker fills
+    walk_forward_splits: int = 1
+    lookback_window: int | None = None
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.initial_capital) or self.initial_capital <= 0:
+            raise ValueError("initial_capital must be finite and positive")
+        for name in ("transaction_fee", "maker_fee", "taker_fee", "slippage", "train_split"):
+            value = getattr(self, name)
+            if value is None and name in ("maker_fee", "taker_fee"):
+                continue
+            if not 0 <= value < 1:
+                raise ValueError(f"{name} must be in [0, 1)")
+        for name in ("walk_forward_splits", "lookback_window"):
+            value = getattr(self, name)
+            if value is None and name == "lookback_window":
+                continue
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+
+    def fee_rate(self, *, maker: bool) -> float:
+        rate = self.maker_fee if maker else self.taker_fee
+        return self.transaction_fee if rate is None else rate
 
 
 @dataclass
 class Trade:
     """Represents a single trade in the backtest."""
+
     timestamp: datetime
     action: str  # 'entry' or 'exit'
     symbol: str
@@ -33,15 +62,19 @@ class Trade:
     pnl_pct: float | None = None
     duration_minutes: float | None = None
     exit_type: str | None = None  # 'take_profit' or 'stop_loss'
+    side: PositionSide = PositionSide.LONG
+    fee: float = 0.0  # cost of this fill, in quote currency
 
 
 @dataclass
 class BacktestResult:
     """Results from a backtest run."""
+
     trades: list[Trade]
     equity_curve: list[dict[str, Any]]
     metrics: dict[str, Any]
     config: BacktestConfig
+    open_position: Position | None = None
 
 
 class Backtester:
@@ -60,236 +93,252 @@ class Backtester:
         self.equity_curve: list[dict[str, Any]] = []
         self.capital = self.config.initial_capital
 
-    def run(self, data: pd.DataFrame) -> BacktestResult:
-        """Run backtest on historical data."""
-        # Validate data
-        required_columns = ['timestamp', 'open', 'high', 'low', 'close', 'volume']
-        for col in required_columns:
+    def run(self, data: pd.DataFrame, *, intrabar: pd.DataFrame | None = None) -> BacktestResult:
+        """Replay ordered candles, optionally resolving ambiguous exits with finer bars."""
+        for col in ("timestamp", "open", "high", "low", "close", "volume"):
             if col not in data.columns:
                 raise ValueError(f"Missing required column: {col}")
+        times = pd.DatetimeIndex(data["timestamp"])
+        if times.hasnans or not times.is_monotonic_increasing or not times.is_unique:
+            raise ValueError("Candle timestamps must be strictly increasing")
+        if intrabar is not None:
+            fine_times = pd.DatetimeIndex(intrabar["timestamp"])
+            if (
+                fine_times.hasnans
+                or not fine_times.is_monotonic_increasing
+                or not fine_times.is_unique
+            ):
+                raise ValueError("Intrabar timestamps must be strictly increasing")
+            if (fine_times.tz is None) != (times.tz is None):
+                raise ValueError("Both candle sets must use the same timezone convention")
+            intrabar = intrabar[["low", "high"]].set_axis(fine_times)
 
-        # Reset state
         self.capital = self.config.initial_capital
         self.positions = []
         self.trades = []
         self.equity_curve = []
-
-        # Split data
         train_size = int(len(data) * self.config.train_split)
-        train_data = data.iloc[:train_size]
-        test_data = data.iloc[train_size:]
+        splits = self.config.walk_forward_splits
+        if splits > 1 and (not train_size or len(data) - train_size < splits):
+            raise ValueError("Walk-forward splits require training data and nonempty test folds")
 
-        # Train strategy
-        self.strategy.train(train_data)
-
-        # Run simulation
-        self._simulate(test_data)
-
-        # Calculate metrics
-        metrics = self._calculate_metrics()
-
+        # Each test candle is visited once. Refit only on rows before the next fold.
+        test_size = len(data) - train_size
+        starts = {train_size + fold * test_size // splits for fold in range(splits)}
+        open_position = self._simulate(data, times, train_size, starts, intrabar)
         return BacktestResult(
-            trades=self.trades,
-            equity_curve=self.equity_curve,
-            metrics=metrics,
-            config=self.config,
+            self.trades, self.equity_curve, self._calculate_metrics(), self.config, open_position
         )
 
-    def _simulate(self, data: pd.DataFrame) -> None:
-        """Simulate trading on test data."""
-        current_position: Position | None = None
+    def _simulate(
+        self,
+        data: pd.DataFrame,
+        times: pd.DatetimeIndex,
+        train_size: int,
+        starts: set[int],
+        intrabar: pd.DataFrame | None,
+    ) -> Position | None:
+        position = None
+        window = self.config.lookback_window
+        for i, bar in enumerate(data.iloc[train_size:].itertuples(index=False), start=train_size):
+            if i in starts:
+                self.strategy.train(data.iloc[:i])
+            now = times[i]
+            exposed = position is not None
+            if position is not None:
+                exit_info = self._check_exit(position, bar.low, bar.high, times, i, intrabar)
+                if exit_info:
+                    self._close_position(position, exit_info, now)
+                    position = None
 
-        for i in range(len(data) - 1):
-            current_data = data.iloc[:i + 1]
-            current_candle = current_data.iloc[-1]
-            current_time = pd.to_datetime(current_candle['timestamp'])
-            symbol = data.iloc[0]['symbol'] if 'symbol' in data.columns else 'UNKNOWN'
-
-            # Record equity
-            self.equity_curve.append({
-                'timestamp': current_time,
-                'capital': self.capital,
-            })
-
-            # Check exit conditions
-            if current_position and current_position.is_open:
-                exit_result = self._check_exit(current_position, current_candle, current_time)
-                if exit_result:
-                    self._close_position(current_position, exit_result, current_time)
-                    current_position = None
-
-            # Check entry conditions
-            if not current_position:
-                result = self.strategy.should_enter(current_data)
-                # Handle both old (2-tuple) and new (3-tuple) interfaces
-                if len(result) == 2:
-                    should_enter, signal_value = result
-                    direction = PositionSide.LONG
-                else:
-                    should_enter, signal_value, direction = result
-                    # Convert TradeDirection enum to PositionSide
-                    if should_enter and direction.value == "both":
+            if position is None and self.capital > 0:
+                first = max(train_size, i + 1 - window) if window else train_size
+                signal = self.strategy.should_enter(data.iloc[first : i + 1])
+                if signal[0]:
+                    # Legacy two-value signals always open a long.
+                    side = signal[2].value if len(signal) == 3 else "long"
+                    if side == "both":
                         raise ValueError(
                             "TradeDirection.BOTH is ambiguous for entry; "
                             "should_enter must return LONG or SHORT for each entry signal."
                         )
-                    if direction.value == "short":
-                        direction = PositionSide.SHORT
-                    else:
-                        direction = PositionSide.LONG
-
-                if should_enter:
-                    current_position = self._open_position(
-                        current_candle, current_time, symbol, signal_value, direction
+                    position = self._open_position(
+                        bar.close,
+                        now,
+                        getattr(bar, "symbol", "UNKNOWN"),
+                        signal[1],
+                        PositionSide(side),
                     )
 
+            unrealized = 0.0
+            if position is not None:
+                unrealized = (
+                    position.calculate_pnl(bar.close) * position.entry_price * position.quantity
+                )
+            self.equity_curve.append(
+                {
+                    "timestamp": now,
+                    "capital": self.capital + unrealized,
+                    "unrealized_pnl": unrealized,
+                    "exposed": exposed,
+                }
+            )
+        return position
+
+    @staticmethod
     def _check_exit(
-        self,
         position: Position,
-        candle: pd.Series,
-        current_time: datetime,
-    ) -> tuple | None:
-        """Return (exit_price, exit_type) when an exit level is touched.
-
-        OHLC candles cannot establish which level was reached first. If both
-        levels are touched, conservatively choose stop-loss for either side.
-        """
-        if position.side == PositionSide.SHORT:
-            stop_loss_hit = candle['high'] >= position.stop_loss_price
-            take_profit_hit = candle['low'] <= position.take_profit_price
-        else:
-            stop_loss_hit = candle['low'] <= position.stop_loss_price
-            take_profit_hit = candle['high'] >= position.take_profit_price
-
-        if stop_loss_hit:
-            return position.stop_loss_price, 'stop_loss'
-        if take_profit_hit:
-            return position.take_profit_price, 'take_profit'
+        low: float,
+        high: float,
+        times: pd.DatetimeIndex,
+        i: int,
+        intrabar: pd.DataFrame | None,
+    ) -> tuple[float, str] | None:
+        """Use the earliest confirmed hit. Unresolved ties always go to the stop."""
+        stop, target = position.stop_loss_price, position.take_profit_price
+        short = position.side == PositionSide.SHORT
+        stopped = high >= stop if short else low <= stop
+        reached = low <= target if short else high >= target
+        if stopped and reached and intrabar is not None:
+            start = times[i]
+            end = times[i + 1] if i + 1 < len(times) else start + (start - times[i - 1])
+            bars = intrabar.iloc[
+                intrabar.index.searchsorted(start) : intrabar.index.searchsorted(end)
+            ]
+            # Require regularly spaced sub-bars covering the parent and both hits.
+            if (
+                len(bars) > 1
+                and bars.index.equals(pd.date_range(start, end, periods=len(bars) + 1)[:-1])
+                and not bars.isna().any().any()
+                and bars.low.min() == low
+                and bars.high.max() == high
+            ):
+                stop_hits = bars.high >= stop if short else bars.low <= stop
+                target_hits = bars.low <= target if short else bars.high >= target
+                if target_hits.idxmax() < stop_hits.idxmax():
+                    return target, "take_profit"
+        if stopped:
+            return stop, "stop_loss"
+        if reached:
+            return target, "take_profit"
         return None
 
     def _open_position(
-        self,
-        candle: pd.Series,
-        current_time: datetime,
-        symbol: str,
-        signal_value: float,
-        direction: PositionSide = PositionSide.LONG,
-    ) -> Position:
-        """Open a new position."""
-        entry_price = candle['close']
-        tp_price, sl_price = self.strategy.calculate_exit_prices(entry_price, direction)
-        position_size = self.capital  # Use full capital
-
+        self, close: float, now: datetime, symbol: str, signal: float, side: PositionSide
+    ) -> Position | None:
+        budget = float(self.strategy.calculate_position_size(self.capital, signal))
+        if not math.isfinite(budget) or not 0 <= budget <= self.capital:
+            raise ValueError(
+                "Position budget must be finite and between zero and available capital"
+            )
+        if not budget:
+            return None
+        slip = self.config.slippage if side == PositionSide.LONG else -self.config.slippage
+        price = close * (1 + slip)
+        if not math.isfinite(price) or price <= 0:
+            raise ValueError("Entry price must be finite and positive")
+        quantity = budget / price
+        fee = budget * self.config.fee_rate(maker=False)
+        target, stop = self.strategy.calculate_exit_prices(price, TradeDirection(side.value))
         position = Position(
             symbol=symbol,
-            side=direction,
-            entry_price=entry_price,
-            entry_time=current_time,
-            quantity=position_size,
-            take_profit_price=tp_price,
-            stop_loss_price=sl_price,
+            side=side,
+            entry_price=price,
+            entry_time=now,
+            quantity=quantity,
+            take_profit_price=target,
+            stop_loss_price=stop,
+            entry_fee=fee,
         )
         self.positions.append(position)
-
-        # Record trade
-        trade = Trade(
-            timestamp=current_time,
-            action='entry',
-            symbol=symbol,
-            price=entry_price,
-            quantity=position_size,
-            capital=self.capital,
+        self.capital -= fee
+        self.trades.append(
+            Trade(
+                timestamp=now,
+                action="entry",
+                symbol=symbol,
+                side=side,
+                price=price,
+                quantity=quantity,
+                capital=self.capital,
+                fee=fee,
+            )
         )
-        self.trades.append(trade)
-
         return position
 
     def _close_position(
-        self,
-        position: Position,
-        exit_info: tuple,
-        current_time: datetime,
+        self, position: Position, exit_info: tuple[float, str], now: datetime
     ) -> None:
-        """Close a position and record the trade."""
-        exit_price, exit_type = exit_info
-
-        # return_pct() reads the exit price recorded by close().
-        position.close(exit_price, current_time)
-        total_fee = self.config.transaction_fee * 2  # entry and exit
-        raw_return = position.return_pct()
-        net_return = raw_return - total_fee
-        self.capital *= (1 + net_return)
-
-        # Calculate duration
-        duration = (current_time - position.entry_time).total_seconds() / 60
-
-        # Record trade
-        trade = Trade(
-            timestamp=current_time,
-            action='exit',
-            symbol=position.symbol,
-            price=exit_price,
-            quantity=position.quantity,
-            capital=self.capital,
-            pnl=(self.capital - position.quantity),
-            pnl_pct=net_return * 100,
-            duration_minutes=duration,
-            exit_type=exit_type,
+        price, exit_type = exit_info
+        maker = exit_type == "take_profit"
+        if not maker:
+            slip = (
+                self.config.slippage
+                if position.side == PositionSide.SHORT
+                else -self.config.slippage
+            )
+            price *= 1 + slip
+        position.close(price, now)
+        fee = position.quantity * price * self.config.fee_rate(maker=maker)
+        notional = position.quantity * position.entry_price
+        gross = notional * position.return_pct()
+        # The entry fee was debited on the entry candle.
+        self.capital += gross - fee
+        pnl = gross - fee - position.entry_fee
+        self.trades.append(
+            Trade(
+                timestamp=now,
+                action="exit",
+                symbol=position.symbol,
+                side=position.side,
+                price=price,
+                quantity=position.quantity,
+                capital=self.capital,
+                fee=fee,
+                pnl=pnl,
+                pnl_pct=100 * pnl / notional,
+                duration_minutes=position.duration,
+                exit_type=exit_type,
+            )
         )
-        self.trades.append(trade)
 
     def _calculate_metrics(self) -> dict[str, Any]:
-        """Calculate performance metrics."""
-        closed_positions = [p for p in self.positions if not p.is_open]
+        exits = [trade for trade in self.trades if trade.action == "exit"]
+        count = len(exits)
+        pnl = [trade.pnl for trade in exits if trade.pnl is not None]
+        profits = [value for value in pnl if value > 0]
+        losses = [-value for value in pnl if value < 0]
+        profit_factor = sum(profits) / sum(losses) if losses else (math.inf if profits else 0.0)
 
-        if not closed_positions:
-            return {
-                'total_trades': 0,
-                'win_rate': 0.0,
-                'avg_return': 0.0,
-                'avg_duration': 0.0,
-                'final_capital': self.capital,
-                'total_return': (self.capital - self.config.initial_capital) / self.config.initial_capital,
-                'max_drawdown': 0.0,
-                'profit_factor': 0.0,
-            }
-
-        # Calculate returns and durations
-        returns = [p.return_pct() for p in closed_positions]
-        durations = [p.duration for p in closed_positions]
-
-        # Win rate
-        wins = sum(1 for r in returns if r > 0)
-        win_rate = wins / len(returns) if returns else 0.0
-
-        # Profit factor
-        gross_profit = sum(r for r in returns if r > 0)
-        gross_loss = abs(sum(r for r in returns if r < 0))
-        profit_factor = gross_profit / gross_loss if gross_loss > 0 else float('inf')
-
-        # Max drawdown from each equity value's preceding peak.
-        equity = [e['capital'] for e in self.equity_curve]
-        peak = equity[0] if equity else 0.0
-        max_drawdown = 0.0
-        for capital in equity:
-            peak = max(peak, capital)
-            if peak > 0:
-                max_drawdown = max(max_drawdown, (peak - capital) / peak)
+        def duration(side: PositionSide | None = None) -> float:
+            minutes = [
+                t.duration_minutes
+                for t in exits
+                if t.duration_minutes is not None and (side is None or t.side == side)
+            ]
+            return sum(minutes) / len(minutes) if minutes else 0.0
 
         return {
-            'total_trades': len(closed_positions),
-            'win_rate': win_rate,
-            'avg_return': sum(returns) / len(returns),
-            'avg_duration': sum(durations) / len(durations),
-            'final_capital': self.capital,
-            'total_return': (self.capital - self.config.initial_capital) / self.config.initial_capital,
-            'max_drawdown': max_drawdown,
-            'profit_factor': profit_factor,
-            'wins': wins,
-            'losses': len(closed_positions) - wins,
+            **equity_metrics(self.config.initial_capital, self.equity_curve),
+            "total_trades": count,
+            "wins": len(profits),
+            "losses": len(losses),
+            "win_rate": len(profits) / count if count else 0.0,
+            "avg_return": sum(t.pnl_pct for t in exits if t.pnl_pct is not None) / (100 * count)
+            if count
+            else 0.0,
+            "avg_duration": duration(),
+            "avg_long_duration": duration(PositionSide.LONG),
+            "avg_short_duration": duration(PositionSide.SHORT),
+            "profit_factor": profit_factor,
+            "total_fees": sum(t.fee for t in self.trades),
+            "open_positions": sum(p.is_open for p in self.positions),
+            "unrealized_pnl": self.equity_curve[-1]["unrealized_pnl"] if self.equity_curve else 0.0,
         }
 
-    def plot_results(self, data: pd.DataFrame, result: BacktestResult, output_dir: str = None) -> dict[str, str]:
+    def plot_results(
+        self, data: pd.DataFrame, result: BacktestResult, output_dir: str | None = None
+    ) -> dict[str, str]:
         """Generate interactive plots of backtest results."""
         output_dir = output_dir or self.config.report_dir
         os.makedirs(output_dir, exist_ok=True)
@@ -302,7 +351,7 @@ class Backtester:
             rows=2, cols=1,
             shared_xaxes=True,
             vertical_spacing=0.03,
-            subplot_titles=('Price Action', 'Account Balance'),
+            subplot_titles=('Price Action', 'Marked Equity'),
             row_heights=[0.7, 0.3]
         )
 
@@ -320,7 +369,7 @@ class Backtester:
         )
 
         # Add entry points
-        entries = [t for t in self.trades if t.action == 'entry']
+        entries = [t for t in result.trades if t.action == 'entry']
         fig.add_trace(
             go.Scatter(
                 x=[t.timestamp for t in entries],
@@ -333,7 +382,7 @@ class Backtester:
         )
 
         # Add exit points
-        exits = [t for t in self.trades if t.action == 'exit']
+        exits = [t for t in result.trades if t.action == 'exit']
         fig.add_trace(
             go.Scatter(
                 x=[t.timestamp for t in exits],
@@ -345,13 +394,13 @@ class Backtester:
             row=1, col=1
         )
 
-        # Add account balance
+        # Include open-position PnL at each close.
         fig.add_trace(
             go.Scatter(
-                x=[e['timestamp'] for e in self.equity_curve],
-                y=[e['capital'] for e in self.equity_curve],
+                x=[e['timestamp'] for e in result.equity_curve],
+                y=[e['capital'] for e in result.equity_curve],
                 mode='lines',
-                name='Account Balance',
+                name='Marked Equity',
                 line={"color": 'blue'}
             ),
             row=2, col=1
@@ -360,7 +409,7 @@ class Backtester:
         fig.update_layout(
             title='Backtest Results',
             yaxis_title='Price',
-            yaxis2_title='Account Balance',
+            yaxis2_title='Marked Equity',
             xaxis_rangeslider_visible=False,
             height=800
         )

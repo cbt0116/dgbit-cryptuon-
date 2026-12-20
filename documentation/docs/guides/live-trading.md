@@ -6,7 +6,7 @@ This guide covers deploying dgbit for live trading on Bybit.
     Live trading involves real financial risk. Always start with testnet, use proper risk management, and never risk more than you can afford to lose.
 
 !!! note "Status: in progress"
-    The Bybit V5 adapter (`dgbit_data.adapters.bybit`) covers orders, balances and positions, but the execution service (`dgbit_services/execution.py`) still uses the pre-V5 pybit API and its risk step is only a quantity cap. The REST API has no authentication. Treat live trading as experimental and stay on testnet. See the [project status](https://github.com/cryptuon/dgbit#project-status).
+    The Bybit V5 adapter (`dgbit_data.adapters.bybit`) covers orders, balances and positions, but the execution service (`dgbit_services/execution.py`) still uses the pre-V5 pybit API. Its [per-order limits](../api/rest-api.md#order-limits) are disabled by default. The REST API has no authentication. Treat live trading as experimental and stay on testnet. See the [project status](https://github.com/cryptuon/dgbit#project-status).
 
 ## Prerequisites
 

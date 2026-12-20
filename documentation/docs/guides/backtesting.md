@@ -86,12 +86,40 @@ directions, override `should_enter` to select a side for each entry. Returning
 `TradeDirection.BOTH` raises `ValueError` when `should_enter=True` and is allowed
 when `should_enter=False`. Legacy two-value results open longs.
 
-Longs exit at take-profit when the candle high reaches the target, or at stop-loss
-when the low reaches the stop. Shorts exit at take-profit when the low reaches the
-target, or at stop-loss when the high reaches the stop. Exits fill at the configured
-level. When a candle touches both levels, OHLC data cannot establish which came
-first, so the backtester applies the stop-loss for either side. The simulation
-omits gap fills and slippage.
+Pass a single instrument's candles in strictly increasing timestamp order.
+The engine checks existing exits before considering an entry at the signal
+candle's close. A new position can first exit on the following candle.
+Longs stop on the low and take profit on the high. Shorts stop on the high
+and take profit on the low.
+
+When a candle touches both levels, the stop wins by default. To resolve the
+order with finer data, pass `bt.run(candles, intrabar=finer)`. The finer frame
+needs `timestamp`, `low` and `high` in time order, with the same timezone
+convention as the main frame. Use candle opening times for both. The engine
+checks evenly spaced sub-bars from the parent open up to the next open. It
+uses the previous interval for the last candle. Only matching high and low
+extremes and a strictly earlier target hit override the stop. Missing coverage
+or another tie leaves the conservative choice in effect.
+
+### Size and costs
+
+`strategy.calculate_position_size(capital, signal_confidence)` returns a budget
+in quote currency. By default this is capital times `position_size_pct` times
+signal confidence. A zero budget skips the entry. Budgets must be finite and
+within available capital. Trades report base units, calculated by dividing
+the budget by the entry fill price.
+
+| Fill | Price | Fee rate |
+| --- | --- | --- |
+| Entry | Signal close with adverse slippage | `taker_fee` |
+| Stop | Stop level with adverse slippage | `taker_fee` |
+| Target | Limit level | `maker_fee` |
+
+All rates are fractions. Each unspecified fee defaults to `transaction_fee`.
+Each fill debits its own price times quantity times rate. Set `slippage` in
+`BacktestConfig` to increase market buys and decrease market sells by that
+fraction. It defaults to zero. Targets and stops are based on the entry fill.
+The engine does not model gap prices, funding, leverage or partial fills.
 
 ## Compare a replay with backtesting.py
 
@@ -136,33 +164,74 @@ An unexpected pass fails the suite.
 ## Understanding Metrics
 
 ### Win Rate
-Percentage of profitable trades.
+Fraction of closed trades with positive profit after both fees.
 
 $$\text{Win Rate} = \frac{\text{Winning Trades}}{\text{Total Trades}}$$
 
 **Good values:** > 50% for trend following, > 55% for mean reversion
 
 ### Total Return
-Overall percentage gain/loss on initial capital.
+Fractional change from initial capital to final marked equity. Every test
+candle contributes one equity point after fills. Open positions are valued
+at the close without a hypothetical exit fee. The final candle is evaluated.
+Inspect `result.open_position`, `open_positions` and `unrealized_pnl` to
+distinguish an outstanding position from a closed trade.
 
 $$\text{Total Return} = \frac{\text{Final Capital} - \text{Initial Capital}}{\text{Initial Capital}}$$
 
 ### Maximum Drawdown
-Largest peak-to-trough decline during the backtest.
+Largest decline from a preceding peak in marked equity, starting at initial capital.
 
 $$\text{Max Drawdown} = \max\left(\frac{\text{Peak} - \text{Trough}}{\text{Peak}}\right)$$
 
 **Good values:** < 20% for conservative, < 40% for aggressive strategies
 
 ### Profit Factor
-Ratio of gross profits to gross losses.
+Sum of profitable closed trades' net PnL divided by the absolute sum of
+losing trades' net PnL, in quote currency. A positive numerator with no
+losses gives infinity, represented as `null` by the CLI and API.
 
 $$\text{Profit Factor} = \frac{\text{Total Profits}}{\text{Total Losses}}$$
 
 **Good values:** > 1.5 (profitable), > 2.0 (excellent)
 
-!!! note "Sharpe ratio is not computed"
-    The current `Backtester._calculate_metrics()` returns `total_trades`, `win_rate`, `avg_return`, `avg_duration`, `final_capital`, `total_return`, `max_drawdown`, `profit_factor`, `wins`, and `losses`. Sharpe ratio and other risk-adjusted measures are not included; compute them from `result.equity_curve` if required.
+### Risk, duration and exposure
+
+- `sharpe_ratio` and `sortino_ratio` use per-candle equity returns and a zero
+  hurdle, without annualisation. Sharpe divides the mean by sample standard
+  deviation. Sortino divides it by the root mean square of negative returns
+  with nonnegative returns set to zero. A zero denominator gives zero.
+- `exposure` is the fraction of test candles entered with a position already
+  open. An exit candle counts and an initial entry at the close does not.
+- `avg_duration`, `avg_long_duration` and `avg_short_duration` are minutes per
+  closed trade. `avg_return` averages net returns on entry value.
+  `total_fees` includes the entry fee of any outstanding position.
+
+## Simulated execution replay
+
+Run `pytest dgbit-api/tests/test_execution_parity.py -v` from the repository root.
+The test feeds the same synthetic hourly candles to two instances of a breakout
+strategy. A close above the preceding high opens a long and a close below the
+preceding low opens a short. The target is 2% from entry and the stop is 1%.
+The fixture covers both directions, a holding period and a candle that touches
+both levels.
+
+One path runs `Backtester`. The other evaluates the strategy one candle at a
+time and passes market orders to `SimulatedAdapter`. The replay supplies the
+signal close or the first eligible exit level, checking stops before targets.
+It labels the adapter's fills with candle times because the adapter records
+wall time. It checks the sequence, sides and candle times exactly and compares
+prices within an absolute tolerance of `1e-10` USDT with zero slippage.
+
+The adapter debits a fee of 0.001 times each fill's value. The test measures
+that debit from the simulated cash balance on one unit per fill. A flat
+round-trip fee and two fees on the actual fill values can differ by
+`0.001 * abs(exit / entry - 1)` as a fraction of entry value. The comparison
+allows that difference plus `1e-10` for rounding.
+
+Opposite fills affect cash but the adapter tracks buy and sell positions
+separately. The replay does not verify position netting, live exchange orders,
+network timing, liquidity or partial fills.
 
 ## Advanced Backtesting
 
@@ -208,38 +277,25 @@ print(f"Best parameters: {best}")
 
 ### Walk-Forward Analysis
 
-Test strategy robustness with rolling windows:
+Set `walk_forward_splits` to divide the test slice into consecutive folds.
+The first training window contains the initial `train_split` fraction. Before
+each fold, the engine calls `train` on all earlier rows. Capital, open positions
+and signal history carry across folds. Each test candle contributes exactly
+once to the combined result. The default of one fold keeps a single split.
 
 ```python
-from datetime import timedelta
-
-def walk_forward_backtest(data, strategy_class, window_size=500, step_size=100):
-    """
-    Walk-forward backtesting with rolling training/testing windows.
-    """
-    results = []
-    
-    for i in range(0, len(data) - window_size, step_size):
-        window_data = data.iloc[i:i + window_size]
-        
-        backtester = Backtester(config=config)
-        backtester.strategy = strategy_class()
-        result = backtester.run(window_data)
-        
-        results.append({
-            'start': window_data['timestamp'].iloc[0],
-            'end': window_data['timestamp'].iloc[-1],
-            'return': result.metrics['total_return'],
-            'trades': result.metrics['total_trades'],
-        })
-    
-    return pd.DataFrame(results)
-
-# Run walk-forward analysis
-wf_results = walk_forward_backtest(data, WaveletReversalStrategy)
-print(f"Average return across windows: {wf_results['return'].mean():.2%}")
-print(f"Consistency: {(wf_results['return'] > 0).mean():.2%} profitable windows")
+bt = Backtester(BacktestConfig(train_split=0.6, walk_forward_splits=4, lookback_window=120))
+bt.strategy = WaveletReversalStrategy()
+result = bt.run(data)
 ```
+
+By default, signals see the test history through the current close. A positive
+`lookback_window` limits this history to the most recent rows. Choose a window
+that covers the strategy's indicators. A shorter history can change signals.
+From the repository root, run
+`python dgbit-api/tests/benchmark_backtester.py --candles 5000 --window 60`
+to measure candles per second on synthetic data. Use `--window 0` to compare
+with unlimited history.
 
 ### Multi-Asset Backtesting
 
