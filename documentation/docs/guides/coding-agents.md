@@ -108,10 +108,11 @@ rules file) in your project. Paste this into it:
   If the default direction is `BOTH`, override `should_enter` to select `LONG` or
   `SHORT` per entry. An entry with `BOTH` raises `ValueError`. Set `take_profit_pct`
   and `stop_loss_pct`. Since the #22 fix, short stops use the candle high and short
-  targets use the low. Stop-loss takes precedence if either side hits both levels.
+  targets use the low. Stop-loss takes precedence unless finer bars resolve a tie.
 - Import `Backtester` and `BacktestConfig` from `dgbit_core.backtesting.backtester`, set
   `bt.strategy = create_strategy(name, ...)` (the default is the wavelet strategy) and call
-  `bt.run(df)`. Metrics cover the last 30% of rows; only `total_return` includes fees.
+  `bt.run(df)`. By default the last 30% of rows form the test set. Report fees,
+  slippage, position sizing and any open position at the final close.
 - Count every variant you try and report all of them. A backtest is not a reason to trade.
 ```
 
@@ -119,17 +120,16 @@ rules file) in your project. Paste this into it:
 
 These affect what an agent can do today; the skills tell it about each one.
 
-- On `main`, `Backtester.run` crashes on the first exit (fixed in open PR
-  [#37](https://github.com/cryptuon/dgbit/pull/37)); `/dgbit:doctor` reports which case you are in.
+- Older versions could crash on the first exit. Run `/dgbit:doctor` to check an installation.
 - [REST backtest jobs](../api/rest-api.md#schedule-backtest) accept `strategy`,
   `strategy_params`, `interval`, `limit`, `initial_capital` and `transaction_fee` without
   API keys. Check the saved settings when reviewing jobs from versions before the
   [#27 fix](https://github.com/cryptuon/dgbit/issues/27), which ignored these inputs.
-- The backtester's modelling problems (sizing, fills, fees, drawdown, no Sharpe) are collected in
-  [#32](https://github.com/cryptuon/dgbit/issues/32).
-  Maximum drawdown now uses the running equity peak (the fix for
-  [#24](https://github.com/cryptuon/dgbit/issues/24)); older versions used the global peak
-  and could overstate it. The equity curve still tracks realised capital only and omits
+- Check the [backtesting assumptions](backtesting.md#size-and-costs). After
+  [#32](https://github.com/cryptuon/dgbit/issues/32), equity includes open PnL,
+  drawdown uses running peaks and closed trades include both fees. Check the
+  installed revision before comparing old reports. Funding, gap fills and
+  partial fills remain outside this model. Earlier equity curves omitted
   losses inside open trades.
 - [Paper trading](paper-trading.md) simulates fills locally. Keep agent sessions backtest-only unless the user explicitly requests a paper session. All existing order confirmation rules still apply.
 

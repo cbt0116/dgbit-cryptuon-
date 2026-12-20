@@ -7,7 +7,7 @@ These tests verify the service bus components work correctly together.
 import asyncio
 import json
 from datetime import UTC, datetime
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pandas as pd
 import pytest
@@ -21,6 +21,8 @@ from dgbit_services import (
     EventBus,
     EventPublisher,
     EventType,
+    ExecutionConfig,
+    ExecutionService,
     Job,
     JobMessage,
     JobPublisher,
@@ -36,6 +38,7 @@ from dgbit_services import (
     ServiceRegistry,
     ServiceType,
     Signal,
+    SimulatedAdapter,
     StrategyConfig,
     StrategyRegistry,
     StrategyService,
@@ -131,22 +134,36 @@ class TestJobQueue:
 
     def test_job_store_update_status(self):
         """Test job status updates."""
+        from dataclasses import replace
+
         store = JobStore()
         job = Job(job_id="test-001", job_type="backtest", payload={})
         store.create(job)
 
-        # Update status - need to also add to new status list
-        job.status = JobStatus.RUNNING
-        store._by_status[JobStatus.RUNNING].append(job.job_id)  # Add to index
-        store.update(job)
+        running = replace(job, status=JobStatus.RUNNING)
+        store.update(running)
+        assert store.get(job.job_id) == running
+        assert store.list_by_status(JobStatus.PENDING) == []
+        assert store.list_by_status(JobStatus.RUNNING) == [running]
 
-        # Verify update
-        retrieved = store.get("test-001")
-        assert retrieved.status == JobStatus.RUNNING
+    def test_queue_exhausts_retry_budget(self):
+        from dgbit_services import JobQueue
 
-        # Check by_status index
-        running = store.list_by_status(JobStatus.RUNNING)
-        assert len(running) == 1
+        queue = JobQueue()
+        job = queue.create_job("backtest", {"symbol": "BTCUSDT"}, max_retries=1)
+        queue.mark_running(job.job_id, "worker-a")
+        retry = queue.mark_failed(job.job_id, "Temporary failure")
+        assert retry.status == JobStatus.PENDING
+        assert retry.to_job_message().retry_count == 1
+
+        queue.mark_running(job.job_id, "worker-b")
+        queue.mark_failed(job.job_id, "Final failure")
+        failed = queue.get_job(job.job_id)
+        assert failed.status == JobStatus.FAILED
+        assert failed.worker_id == "worker-b"
+        assert failed.error == "Final failure"
+        assert failed.retry_count == 1
+        assert queue.cancel(job.job_id) is None
 
 
 class TestExecutionModels:
@@ -210,6 +227,156 @@ class TestExecutionModels:
 
         assert trade.trade_id == "trd-001"
         assert trade.fee == 45.0
+
+
+class TestExecutionLimits:
+    @pytest.fixture
+    def publish(self, monkeypatch):
+        publish = Mock()
+        monkeypatch.setattr(EventBus, "publish_sync", publish)
+        return publish
+
+    @staticmethod
+    def order(**overrides):
+        return Message(command="create_order", payload={
+            "symbol": "ETHUSDT", "side": "buy", "quantity": 0.5, **overrides,
+        })
+
+    @pytest.mark.parametrize("config", [
+        {}, {"max_order_qty": {"BTCUSDT": 0.001}}, {"max_order_qty": {"ETHUSDT": 0.5}},
+    ])
+    async def test_market_quantity_reaches_simulator_unchanged(self, publish, config):
+        service = ExecutionService(exchange="simulated", testnet=True, **config)
+        assert isinstance(service._adapter, SimulatedAdapter)
+        reply = await service.handle_command(self.order())
+        assert reply["success"] is True
+        assert reply["order"]["quantity"] == 0.5
+        saved = await service._adapter.get_order(reply["order"]["order_id"], "ETHUSDT")
+        assert saved.quantity == 0.5
+        publish.assert_called_once()
+        assert publish.call_args.args[1]["quantity"] == 0.5
+
+    @pytest.mark.parametrize(("fields", "limit"), [
+        ({"quantity": 0.51}, "max_order_qty"),
+        ({"symbol": "ethusdt", "side": "sell", "quantity": 0.51}, "max_order_qty"),
+        ({"order_type": "limit", "price": 201}, "max_order_notional"),
+        ({}, "max_order_notional"),
+        ({"order_type": "market", "price": 1}, "max_order_notional"),
+        ({"order_type": "stop", "stop_price": 1}, "max_order_notional"),
+    ])
+    async def test_rejection_before_submission(self, publish, fields, limit):
+        service = ExecutionService(
+            exchange="simulated", testnet=True,
+            max_order_qty={"ETHUSDT": 0.5}, max_order_notional=100,
+        )
+        request = self.order(**fields)
+        reply = await service.handle_command(request)
+        assert reply["success"] is False
+        assert reply["status"] == reply["order"]["status"] == OrderStatus.REJECTED.value
+        assert limit in reply["error"]
+        assert reply["order"]["error"] == reply["error"]
+        assert reply["order"]["quantity"] == request.payload["quantity"]
+        assert service._adapter._orders == {}
+        assert (await service.handle_command(Message(command="get_orders")))["count"] == 0
+        publish.assert_not_called()
+
+    @pytest.mark.parametrize("price", [0.1, 0.2])
+    async def test_notional_below_or_at_decimal_boundary(self, publish, price):
+        # A binary float product of 0.1 * 0.2 is slightly greater than 0.02.
+        service = ExecutionService(
+            exchange="simulated", testnet=True,
+            max_order_qty={"ETHUSDT": 0.1}, max_order_notional=0.02,
+        )
+        reply = await service.handle_command(self.order(order_type="limit", quantity=0.1, price=price))
+        assert reply["success"] is True
+        assert reply["order"]["quantity"] == 0.1
+        assert reply["order"]["price"] == price
+        publish.assert_called_once()
+
+    @pytest.mark.parametrize("field", ["quantity", "price"])
+    @pytest.mark.parametrize("value", [0, -1, float("nan"), float("inf")])
+    async def test_invalid_order_values_cannot_bypass_limits(self, publish, field, value):
+        service = ExecutionService(exchange="simulated", testnet=True, max_order_notional=100)
+        fields = {"order_type": "limit", "price": 100, field: value}
+        reply = await service.handle_command(self.order(**fields))
+        assert reply["status"] == OrderStatus.REJECTED.value
+        assert field in reply["error"]
+        json.dumps(reply, allow_nan=False)
+        assert service._adapter._orders == {}
+        publish.assert_not_called()
+
+    @pytest.mark.parametrize("limit", [-1, float("nan"), float("inf"), True])
+    def test_invalid_configuration(self, limit):
+        with pytest.raises(ValueError, match="max_order_qty"):
+            ExecutionConfig(testnet=True, max_order_qty={"ETHUSDT": limit})
+        with pytest.raises(ValueError, match="max_order_notional"):
+            ExecutionConfig(testnet=True, max_order_notional=limit)
+
+    @pytest.mark.parametrize(("config", "limit"), [
+        ({"max_order_qty": {"ETHUSDT": 0.5}}, "max_order_qty"),
+        ({"max_order_notional": 1000}, "max_order_notional"),
+    ])
+    async def test_close_checks_all_orders_before_submission(self, publish, monkeypatch, config, limit):
+        service = ExecutionService(exchange="simulated", testnet=True, **config)
+        positions = [
+            Position("ETHUSDT", PositionSide.LONG, 0.1, 200),
+            Position("ETHUSDT", PositionSide.SHORT, 0.6, 200),
+        ]
+        monkeypatch.setattr(service._adapter, "get_positions", AsyncMock(return_value=positions))
+        reply = await service.handle_command(Message("close_position", {"symbol": "ETHUSDT"}))
+        assert reply["success"] is False
+        assert limit in reply["error"]
+        assert service._adapter._orders == {}
+        publish.assert_not_called()
+
+    async def test_close_within_limit_preserves_quantity(self, publish, monkeypatch):
+        service = ExecutionService(
+            exchange="simulated", testnet=True, max_order_qty={"ETHUSDT": 0.5},
+        )
+        position = Position("ETHUSDT", PositionSide.LONG, 0.5, 200)
+        monkeypatch.setattr(service._adapter, "get_positions", AsyncMock(return_value=[position]))
+        reply = await service.handle_command(Message("close_position", {"symbol": "ETHUSDT"}))
+        assert reply["success"] is True
+        orders = await service.handle_command(Message("get_orders"))
+        assert orders["count"] == 1
+        assert orders["orders"][0]["quantity"] == 0.5
+        assert orders["orders"][0]["side"] == "sell"
+
+    async def test_adapter_rejection_is_not_reported_as_creation(self, publish, monkeypatch):
+        service = ExecutionService(exchange="simulated", testnet=True)
+
+        async def reject(order):
+            order.status = OrderStatus.REJECTED
+            order.error = "Rejected by simulator"
+            return order
+
+        monkeypatch.setattr(service._adapter, "create_order", reject)
+        reply = await service.handle_command(self.order())
+        assert reply["success"] is False
+        assert reply["error"] == "Rejected by simulator"
+        assert (await service.handle_command(Message("get_orders")))["count"] == 0
+        publish.assert_not_called()
+
+    def test_rest_client_receives_rejection(self, publish, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from dgbit_api.main import app
+        from dgbit_services import execution
+
+        service = ExecutionService(exchange="simulated", testnet=True, max_order_notional=99)
+
+        def round_trip(address, message, timeout_ms):
+            result = asyncio.run(service.handle_command(Message.from_bytes(message)))
+            return json.dumps(result, allow_nan=False).encode()
+
+        monkeypatch.setattr(execution, "request_reply", round_trip)
+        response = TestClient(app).post(
+            "/api/execution/orders", json=self.order(order_type="limit", price=200).payload,
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == OrderStatus.REJECTED.value
+        assert "max_order_notional" in response.json()["error"]
+        publish.assert_not_called()
 
 
 class TestStrategyModels:
@@ -528,6 +695,37 @@ def klines_service(tmp_path):
 
 
 class TestGetKlines:
+    def test_data_client_reads_and_clears_cached_candles(self, klines_service, monkeypatch):
+        from dgbit_data import client
+        from dgbit_data.models import DataSource, Interval
+
+        service, session = klines_service
+        # Keep both sides of the wire format and replace only the NNG transport.
+        monkeypatch.setattr(
+            client, "request_reply", lambda address, data, timeout: service.handle_message(data)
+        )
+        data = client.DataServiceClient()
+        request = {
+            "symbol": "BTCUSDT",
+            "interval": "1h",
+            "limit": 2,
+            "start_time": datetime(2025, 1, 1, tzinfo=UTC),
+            "end_time": datetime(2025, 1, 1, 1, tzinfo=UTC),
+        }
+        live = data.get_klines(**request)
+        cached = data.get_klines(**request)
+        assert live.source == DataSource.LIVE
+        assert cached.source == DataSource.CACHE
+        assert cached.data == live.data
+        assert cached.interval == Interval.H1
+        assert cached.start_time == request["start_time"]
+        assert cached.end_time == request["end_time"]
+        session.get_kline.assert_called_once()
+
+        assert data.get_cache_status()["total_files"] == 1
+        assert data.clear_cache() > 0
+        assert data.get_cache_status()["total_files"] == 0
+
     def test_hourly_klines_round_trip_through_parquet(self, klines_service, tmp_path):
         service, session = klines_service
         payload = {"symbol": "BTCUSDT", "interval": "60"}

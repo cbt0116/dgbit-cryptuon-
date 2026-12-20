@@ -16,18 +16,18 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 
 ## 2. Is the metric what it says?
 
-- `win_rate`, `avg_return` and `profit_factor` are computed on returns **before fees**. Only `total_return` and `final_capital` include fees. A profit factor above 1 with a negative `total_return` is common; quote `total_return`.
-- `win_rate` and `total_return` are fractions, not percentages.
-- `max_drawdown` is measured against the running equity peak. Versions before the #24 fix used the run's highest equity and could overstate it. The equity curve holds realised capital only, so losses inside an open trade never show up.
-- There is no Sharpe ratio, Sortino ratio or exposure. Do not report one unless you computed it yourself, and say how.
-- Metrics cover only the test slice: the rows after `train_split` (default the last 30%). The last candle is never evaluated and a position still open at the end is dropped.
+- Check the engine revision. After #32, `win_rate`, `avg_return` and `profit_factor` use net closed trades. Profit factor divides positive PnL by absolute negative PnL in quote currency.
+- Quote `total_return` as a fraction after fees. Check `open_positions` and `unrealized_pnl`. The final mark includes outstanding exposure without a hypothetical exit fee.
+- Drawdown uses running peaks (#24) and close-to-close marked equity (#32). Intrabar extremes can still be larger.
+- Sharpe and Sortino are per candle with a zero hurdle. Zero denominators give zero. Exposure counts test bars that started with an open position.
+- Check the initial `train_split`, `walk_forward_splits` and `lookback_window`. Each test bar should be evaluated once, including the final bar.
 
 ## 3. What does the simulation assume?
 
-- Every entry uses 100% of capital; `position_size_pct` is ignored.
-- Entry fills at the signal candle's close. Exits fill exactly at the take-profit or stop-loss price. Since the #22 fix, a candle touching both levels exits at stop-loss for either side. Earlier versions assumed take-profit first for longs.
-- Fees are a flat `transaction_fee` per side (default 0.1%). No slippage, maker/taker split or funding on perpetuals.
-- With default `take_profit_pct=0.002` and the default fee, a take-profit exit nets about 0%.
+- Check `calculate_position_size`. The default multiplies available capital by `position_size_pct` and confidence. Recorded quantities are in base units.
+- The entry uses the signal close. Ties go to the stop unless finer bars show the target first. Check the completeness of any lower-timeframe data.
+- Verify `maker_fee` for targets and `taker_fee` for entries and stops. Unset rates fall back to `transaction_fee`. Adverse taker slippage defaults to zero. Funding, partial fills and gaps are omitted.
+- Check whether fees consume all of the target, especially at default settings.
 - Check the version before trusting short results. Before #22, the backtester could record a short take-profit even when the price never reached the target. Shorts now use the candle high for stops and the low for targets. Entries with `TradeDirection.BOTH` raise `ValueError`.
 
 ## 4. What was the data?
@@ -48,8 +48,8 @@ dgbit's `Backtester` (`dgbit-api/shared/python/dgbit_core/backtesting/backtester
 Strategy:    <name and get_config()>, set on bt.strategy: yes/no
 Code:        dgbit <commit or version>; exit bug (#37) fixed: yes/no/patched by hand
 Data:        <source>, <symbol> <interval>, <first> to <last>, <rows> rows, test slice <rows>
-Result:      total_return <x> after fees (buy and hold <y>), <n> trades, max_drawdown <z> (running peak, realised capital only; verify #24 fix)
-Not in it:   slippage, sizing, funding, open-position losses, Sharpe
+Result:      total_return <x> after fees (buy and hold <y>), <n> closed trades, max_drawdown <z> from marked equity
+Assumptions: <sizing>, <fees>, <slippage>, <open positions>, <unmodelled risks>
 Search:      <k> variants tried / unknown
 Verdict:     <one line; "not evidence of an edge" unless the checks above hold up>
 ```

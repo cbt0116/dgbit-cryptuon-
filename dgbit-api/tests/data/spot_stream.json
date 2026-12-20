@@ -1,0 +1,6 @@
+[
+  {"topic":"kline.1.BTCUSDT","type":"snapshot","data":[{"start":1735689600000,"end":1735689659999,"interval":"1","open":"100","high":"100","low":"98","close":"99","volume":"4.5","turnover":"450","confirm":false,"timestamp":1735689658000}]},
+  {"topic":"kline.1.BTCUSDT","type":"snapshot","data":[{"start":1735689600000,"end":1735689659999,"interval":"1","open":"100","high":"101","low":"99","close":"100","volume":"4.5","turnover":"450","confirm":true,"timestamp":1735689658000}]},
+  {"topic":"kline.1.BTCUSDT","type":"snapshot","data":[{"start":1735689600000,"end":1735689659999,"interval":"1","open":"100","high":"101","low":"99","close":"100","volume":"4.5","turnover":"450","confirm":true,"timestamp":1735689658000},{"start":1735689720000,"end":1735689779999,"interval":"1","open":"100","high":"101","low":"97","close":"99","volume":"4.5","turnover":"450","confirm":true,"timestamp":1735689778000},{"start":1735689660000,"end":1735689719999,"interval":"1","open":"100","high":"103","low":"99.5","close":"100","volume":"4.5","turnover":"450","confirm":true,"timestamp":1735689718000}]},
+  {"topic":"kline.1.BTCUSDT","type":"snapshot","data":[{"start":1735689780000,"end":1735689839999,"interval":"1","open":"100","high":"100","low":"100","close":"100","volume":"4.5","turnover":"450","confirm":true,"timestamp":1735689838000}]}
+]

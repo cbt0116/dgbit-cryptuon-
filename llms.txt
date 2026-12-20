@@ -6,10 +6,10 @@
 
 - Backtest only. Do not place, modify or cancel orders (`dgbit trade ...`, `/api/execution/*`, `create_order`, `close_position`, the execution service, `RealtimeTrader`), on testnet or mainnet, unless the user asks for that exact action. Before any order, testnet included, show the exchange, testnet or mainnet, symbol, side, type, quantity and price, and wait for explicit confirmation.
 - Never ask for, read, print or write API keys or secrets. Candle data is public and needs no key. Keys, if ever needed, are set by the user in `BYBIT_API_KEY` / `BYBIT_API_SECRET` or `.env`.
-- Import `Backtester`, `BacktestConfig` from `dgbit_core.backtesting.backtester`. Set `bt.strategy` yourself (the default is the wavelet strategy); `bt.run(df)` takes only the data.
-- Quote `total_return` (after fees) with the data source, symbol, interval and period. `win_rate`, `avg_return` and `profit_factor` are before fees. There is no Sharpe ratio.
+- Import `Backtester` and `BacktestConfig` from `dgbit_core.backtesting`. Set `bt.strategy` explicitly and call `bt.run(df)`. Pass `intrabar=finer` to resolve ambiguous exits using smaller candles.
+- Quote `total_return` with the data source, symbol, interval and period. Report fees, slippage, position sizes and any open position. After #32, closed-trade metrics include fees and risk ratios are per candle.
 - Use public mainnet candles (`BybitDataFetcher(testnet=False)`, no keys) or a user CSV, not the CLI's testnet data. Fetchers now read BYBIT_TESTNET and default to testnet when unset (#26).
-- Choose `LONG` or `SHORT` per entry. A `BOTH` entry raises `ValueError`. Since the #22 fix, shorts use the high for stops and the low for targets. If a candle touches both levels, stop-loss takes precedence for either side.
+- Choose `LONG` or `SHORT` per entry. A `BOTH` entry raises `ValueError`. Since the #22 fix, shorts use the high for stops and the low for targets. Unresolved ties go to the stop.
 - Report every variant you tried, not only the best. A backtest is not a reason to trade.
 
 ## Start here
@@ -30,8 +30,7 @@
 
 ## Known limits
 
-- `Backtester.run` crashes on the first exit on `main` (fix in PR #37): https://github.com/cryptuon/dgbit/pull/37
-- Backtester modelling problems (100% sizing, exact-level fills without slippage, flat fees, realised-capital-only drawdown): https://github.com/cryptuon/dgbit/issues/32
+- [Backtester model changes](https://github.com/cryptuon/dgbit/issues/32) include base quantities, per-fill fees and equity marked at each close. Gap fills, funding and partial fills are still omitted.
 - Maximum drawdown uses the running equity peak; versions before the #24 fix used the global peak: https://github.com/cryptuon/dgbit/issues/24
 - `POST /api/backtests` uses public candles and accepts `strategy`, `strategy_params`, `interval`, `limit`, `initial_capital` and `transaction_fee`. Each request fetches at most 1000 candles. Older versions ignored job settings (https://github.com/cryptuon/dgbit/issues/27).
 - [Live execution](https://github.com/cryptuon/dgbit/issues/3) still uses pre-V5 methods. [BYBIT_TESTNET](https://github.com/cryptuon/dgbit/issues/26) defaults to true unless explicitly overridden. Keep backtests as the default. Every exchange order requires explicit confirmation, even on testnet.

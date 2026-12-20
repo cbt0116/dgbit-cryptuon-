@@ -12,6 +12,7 @@ from dgbit_core.trading.strategy import BaseStrategy, TradeDirection, WaveletRev
 def exit_backtester():
     backtester = Backtester(BacktestConfig(train_split=0.0, transaction_fee=0.0))
     strategy = Mock(spec=BaseStrategy)
+    strategy.calculate_position_size.side_effect = lambda capital, signal: capital * signal
     strategy.should_enter.return_value = (True, 1.0, TradeDirection.SHORT)
     strategy.calculate_exit_prices.side_effect = WaveletReversalStrategy(
         take_profit_pct=0.1, stop_loss_pct=0.05,
@@ -114,10 +115,10 @@ class TestBacktester:
         ids=["drawdown-before-later-peak", "monotonically-rising"],
     )
     def test_max_drawdown_uses_running_peak(self, sample_position, equity, expected):
-        backtester = Backtester()
+        backtester = Backtester(BacktestConfig(initial_capital=equity[0]))
         sample_position.close(sample_position.entry_price, sample_position.entry_time)
         backtester.positions = [sample_position]
-        backtester.equity_curve = [{'capital': capital} for capital in equity]
+        backtester.equity_curve = [{'capital': capital, 'unrealized_pnl': 0.0} for capital in equity]
 
         assert backtester._calculate_metrics()['max_drawdown'] == pytest.approx(expected)
 
