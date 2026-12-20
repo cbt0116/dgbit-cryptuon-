@@ -16,6 +16,8 @@ Version: 1.0.0
 
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from math import isfinite
+from typing import TYPE_CHECKING
 
 from loguru import logger
 
@@ -42,6 +44,9 @@ from .base import (
     ms_to_utc,
     utc_now,
 )
+
+if TYPE_CHECKING:
+    from pybit.unified_trading import HTTP
 
 
 def _to_ms(value: int | float | datetime | None) -> int | None:
@@ -125,7 +130,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         """Return exchange enum."""
         return Exchange.BYBIT
 
-    def _get_session(self):
+    def _get_session(self) -> "HTTP":
         """
         Get or create pybit session.
 
@@ -430,6 +435,9 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         price: float | None = None,
         stop_price: float | None = None,
         time_in_force: str = "GTC",
+        *,
+        reduce_only: bool = False,
+        position_idx: int | None = None,
     ) -> Order:
         """
         Create a new order.
@@ -440,8 +448,11 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             order_type: Order type
             quantity: Order quantity
             price: Limit price
-            stop_price: Stop price for stop orders
+            stop_price: Stop price. Derivative buy stops trigger on a rise,
+                sell stops on a fall.
             time_in_force: Time in force (GTC, IOC, FOK)
+            reduce_only: Restrict a derivative order to reducing a position.
+            position_idx: Bybit position index for one-way or hedge mode.
 
         Returns:
             Order object with order ID
@@ -457,7 +468,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 OrderType.STOP_LIMIT: "Limit",
             }
 
-            params = {
+            params: dict[str, str | int | bool] = {
                 "category": self.category,
                 "symbol": symbol.upper(),
                 "side": "Buy" if side == Side.BUY else "Sell",
@@ -474,6 +485,15 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                 params["triggerPrice"] = str(stop_price)
                 if self.category == "spot":
                     params["orderFilter"] = "StopOrder"
+                elif self.category in ("linear", "inverse"):
+                    params["triggerDirection"] = 1 if side == Side.BUY else 2
+
+            if self.category == "spot" and (reduce_only or position_idx is not None):
+                raise ValueError("Spot orders cannot target a derivative position")
+            if reduce_only:
+                params["reduceOnly"] = True
+            if position_idx is not None:
+                params["positionIdx"] = position_idx
 
             if self.category == "spot" and params["orderType"] == "Market":
                 # Spot market orders are sized in quote currency by default;
@@ -668,7 +688,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
 
     def get_positions(self, symbol: str | None = None) -> list[Position]:
         """
-        Get current positions.
+        Get derivative positions. Spot returns an empty list without a request.
+        Use get_balance() for spot holdings.
 
         Args:
             symbol: Optional symbol filter
@@ -676,6 +697,9 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         Returns:
             List of Position objects
         """
+        if self.category == "spot":
+            return []
+
         session = self._get_session()
 
         try:
@@ -719,7 +743,10 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         quantity: float | None = None,
     ) -> list[Trade]:
         """
-        Close a position.
+        Submit a reduce-only market order for the requested derivative position.
+
+        Spot has wallet balances, so this method raises NotImplementedError
+        without querying positions or selling assets.
 
         Args:
             symbol: Trading pair
@@ -727,56 +754,105 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             quantity: Quantity to close (None = all)
 
         Returns:
-            List of executed trades
+            Fills visible in execution history at lookup time. Bybit accepts
+            orders asynchronously, so an empty list can also mean a pending
+            fill. Check order status before retrying.
         """
+        if self.category == "spot":
+            raise NotImplementedError("Bybit spot balances cannot be closed as positions")
+
+        if side not in (PositionSide.LONG, PositionSide.SHORT):
+            logger.error("Closing a Bybit position requires a long or short side")
+            return []
+
         session = self._get_session()
+        symbol = symbol.upper()
 
         try:
-            # Get position info
-            response = session.get_positions(
-                category=self.category,
-                symbol=symbol.upper(),
-            )
-
+            response = session.get_positions(category=self.category, symbol=symbol)
             if response.get("retCode") != 0:
+                logger.error("Bybit position lookup failed: {}", response.get("retMsg"))
                 return []
 
-            pos_data = response["result"]["list"][0]
-            size = float(pos_data.get("size", 0))
-
-            if size == 0:
+            # In hedge mode both legs can be present in either order.
+            position_side = "Buy" if side == PositionSide.LONG else "Sell"
+            position = next(
+                (p for p in response["result"]["list"]
+                 if p["symbol"] == symbol and p["side"] == position_side),
+                None,
+            )
+            if position is None:
                 return []
 
+            size = float(position["size"])
             if quantity is None:
-                quantity = abs(size)
-
-            if quantity <= 0:
+                quantity = size
+            if not isfinite(size) or not 0 < quantity <= size:
+                logger.error("Invalid close quantity {} for position size {}", quantity, size)
                 return []
 
-            # Create market order to close
-            close_side = Side.SELL if side == PositionSide.LONG else Side.BUY
-            trade = self.create_order(
+            order = self.create_order(
                 symbol=symbol,
-                side=close_side,
+                side=Side.SELL if side == PositionSide.LONG else Side.BUY,
                 order_type=OrderType.MARKET,
                 quantity=quantity,
+                reduce_only=True,
+                position_idx=position.get("positionIdx"),
             )
-
-            return [
-                Trade(
-                    trade_id=f"close_{trade.order_id}",
-                    order_id=trade.order_id,
-                    symbol=symbol,
-                    side=close_side,
-                    quantity=quantity,
-                    price=trade.avg_price or 0,
-                    fee=quantity * (trade.avg_price or 0) * 0.001,
-                )
-            ]
-
         except Exception as e:
             logger.error(f"Failed to close position on Bybit: {e}")
             return []
+
+        if not order.order_id or order.status == OrderStatus.REJECTED:
+            return []
+        logger.info("Bybit accepted close order {} for {}", order.order_id, symbol)
+        return self._get_close_fills(session, order)
+
+    def _get_close_fills(self, session: "HTTP", order: Order) -> list[Trade]:
+        """Read the executions already recorded for one accepted close order."""
+        params = {"category": self.category, "symbol": order.symbol, "orderId": order.order_id}
+        trades: dict[str, Trade] = {}
+        seen_cursors = set()
+        while True:
+            try:
+                response = session.get_executions(**params)
+                if response.get("retCode") != 0:
+                    raise ValueError(response.get("retMsg"))
+                result = response["result"]
+                fills = result["list"]
+            except Exception as e:
+                logger.error("Could not read fills for accepted Bybit order {}: {}", order.order_id, e)
+                break
+
+            for fill in fills:
+                if fill.get("orderId") != order.order_id:
+                    continue
+                try:
+                    price = float(fill["execPrice"])
+                    qty = float(fill["execQty"])
+                    fee = float(fill["execFee"])
+                    if not all(map(isfinite, (price, qty, fee))) or price <= 0 or qty <= 0:
+                        raise ValueError("Invalid execution price, quantity or fee")
+                    trades[fill["execId"]] = Trade(
+                        trade_id=fill["execId"],
+                        order_id=order.order_id,
+                        symbol=order.symbol,
+                        side=order.side,
+                        quantity=qty,
+                        price=price,
+                        fee=fee,
+                        fee_currency=fill.get("feeCurrency") or "",
+                        timestamp=ms_to_utc(int(fill["execTime"])),
+                    )
+                except (KeyError, TypeError, ValueError, OverflowError, OSError) as e:
+                    logger.warning("Skipping invalid Bybit fill for {}: {}", order.order_id, e)
+
+            cursor = result.get("nextPageCursor")
+            if not fills or not cursor or cursor in seen_cursors:
+                break
+            seen_cursors.add(cursor)
+            params["cursor"] = cursor
+        return list(trades.values())
 
     def set_leverage(self, symbol: str, leverage: int) -> bool:
         """

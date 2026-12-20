@@ -122,6 +122,7 @@ nav:
     - Configuration Options: reference/configuration.md
     - Built-in Strategies: reference/strategies-ref.md
     - Changelog: reference/changelog.md
+  - Contributing: contributing.md
 
 extra:
   homepage: https://dgbit.cryptuon.com/
