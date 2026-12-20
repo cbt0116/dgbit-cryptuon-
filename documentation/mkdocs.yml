@@ -101,6 +101,7 @@ nav:
     - Paper Trading: guides/paper-trading.md
     - Live Trading: guides/live-trading.md
     - Custom Strategies: guides/custom-strategies.md
+    - Read-only MCP server: guides/mcp.md
     - Coding Agents: guides/coding-agents.md
   - API Reference:
     - api/index.md

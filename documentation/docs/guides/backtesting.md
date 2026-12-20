@@ -58,8 +58,7 @@ strategy = WaveletReversalStrategy(
 ```python
 from dgbit_core.backtesting import Backtester
 
-backtester = Backtester(config=config)
-backtester.strategy = strategy
+backtester = Backtester(config=config, strategy=strategy)
 result = backtester.run(data)
 ```
 
@@ -121,6 +120,46 @@ Each fill debits its own price times quantity times rate. Set `slippage` in
 `BacktestConfig` to increase market buys and decrease market sells by that
 fraction. It defaults to zero. Targets and stops are based on the entry fill.
 The engine does not model gap prices, funding, leverage or partial fills.
+
+## Compare a replay with backtesting.py
+
+Run the reference tests from the repository root after installing the development
+dependencies. The replay runs offline and uses no exchange credentials.
+
+```sh
+pip install -e ".[dev]"
+pytest dgbit-api/tests/test_backtest_reference.py -v -rx
+```
+
+The fixture `dgbit-api/tests/data/btcusdt_1h.csv` contains 2,184 hourly BTCUSDT
+spot candles from the [Binance public archive](https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/1h/).
+It keeps the opening time in UTC and the OHLCV fields from the January, February
+and March 2024 files. Both engines use the whole series without a training split.
+
+When flat, each engine goes long when the 8-hour simple moving average of closes
+crosses strictly above the 24-hour average and short when it crosses below.
+The target is 2% from entry and the stop is 1%. The main replay reserves the
+last 48 hours for exits so both accounts finish flat.
+
+| Assumption | How the test compares the engines |
+| --- | --- |
+| Entry | dgbit fills at the signal close. [backtesting.py](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html) normally fills at the next open. The test sets `trade_on_close=True`. |
+| Exit | Both check the next candle onward and give the stop priority if both levels are hit. A gap can fill at the open in backtesting.py. dgbit always fills at the level. |
+| Costs | Fees and slippage are zero in this replay so differences in fee models cannot change the comparison. |
+| Size | dgbit compounds the full balance. The reference uses `FractionalBacktest` with one-satoshi increments. |
+
+Trade counts, directions and timestamps must match exactly. Absolute tolerances
+are `1e-7` USDT for fill prices and `1e-8` for return and drawdown as fractions.
+The March replay catches the use of a future peak to measure an earlier
+drawdown. A separate replay allows entries through March 31 and finishes with
+an open position that the reference values at the final close.
+
+With [issue #32](https://github.com/cryptuon/dgbit/issues/32) implemented,
+the tests compare equity at every close, drawdown and the return including the
+open position. On earlier versions, the drawdown check samples reference
+equity at the start and after each exit to match realised capital. Only those
+versions expect the marked drawdown and open-position return checks to fail.
+An unexpected pass fails the suite.
 
 ## Understanding Metrics
 
