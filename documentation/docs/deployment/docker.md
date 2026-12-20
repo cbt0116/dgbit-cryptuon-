@@ -101,7 +101,7 @@ services:
   ui:
     profiles: ["full"]
     build: ./dgbit-ui
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
 
   data-service:
     profiles: ["full"]
