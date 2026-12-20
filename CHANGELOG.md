@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JSON serialization using `json.dumps()` instead of `str()` in `dgbit-api/src/dgbit_api/db/models.py`
 
 ### Changed
+- Updated the PyPI summary, classifiers, and keywords to reflect dgbit's alpha status and focus on backtesting and Bybit V5 market data.
 - Updated README.md with badges, SEO-optimized content for traders, and professional structure
 
 ## [0.1.0] - 2026-01-05
