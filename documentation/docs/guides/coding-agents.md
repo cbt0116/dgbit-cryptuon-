@@ -132,7 +132,7 @@ These affect what an agent can do today; the skills tell it about each one.
   installed revision before comparing old reports. Funding, gap fills and
   partial fills remain outside this model. Earlier equity curves omitted
   losses inside open trades.
-- There is no paper-trading mode yet ([#31](https://github.com/cryptuon/dgbit/issues/31)).
+- [Paper trading](paper-trading.md) simulates fills locally. Keep agent sessions backtest-only unless the user explicitly requests a paper session. All existing order confirmation rules still apply.
 
 ## Troubleshooting
 

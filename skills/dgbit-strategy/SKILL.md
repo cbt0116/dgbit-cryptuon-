@@ -11,7 +11,7 @@ dgbit can place orders on Bybit. This skill does not.
 
 - Work only with backtests on historical candles. Do not call `dgbit trade ...`, `POST /api/execution/orders`, `create_order`, `close_position`, `RealtimeTrader` or the execution service, on testnet or mainnet, unless the user explicitly asks for that exact action in this conversation. Before any order, even on testnet, show the exchange, testnet or mainnet, symbol, side, type, quantity and price, and wait for the user to confirm.
 - Never ask for, read, print, paste or write API keys or secrets. Candles are public: neither `BybitDataFetcher` nor this skill needs a key. If keys are needed for something the user asked for, they belong in the user's environment (`BYBIT_API_KEY`, `BYBIT_API_SECRET`) or `.env`, set by the user; never in a prompt, a file you write, a command line or a commit.
-- Live execution is experimental: the execution service still has pre-V5 trading methods (issue #3), and `RealtimeTrader` does not run (#31). After the #26 fix, `BYBIT_TESTNET` is read and defaults to true; explicit constructor settings or service environment flags override it. There is no paper-trading mode yet. Say so if the user asks to "go live".
+- Live execution remains experimental because the execution service still uses pre-V5 methods (#3). `BYBIT_TESTNET` defaults to true (#26). The new `dgbit paper run` command replaces `RealtimeTrader` (#31) with simulated fills on public testnet candles or local CSV data. Only start paper sessions on explicit request. They never authorise exchange orders.
 - A backtest result is not a reason to trade. Hand it to the `dgbit-review` skill first.
 
 ## The strategy interface

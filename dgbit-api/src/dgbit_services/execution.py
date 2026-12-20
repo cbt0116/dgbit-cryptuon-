@@ -482,6 +482,7 @@ class SimulatedAdapter(ExchangeAdapter):
             fee=order.quantity * current_price * 0.001,  # 0.1% fee
         )
         self._trades.append(trade)
+        order.metadata["fee"] = trade.fee
 
         # Update balance
         cost = order.quantity * current_price
