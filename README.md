@@ -193,6 +193,11 @@ docker compose logs -f api
 | **RSI** | Momentum | Relative Strength Index overbought/oversold signals |
 | **Bollinger Bands** | Volatility | Breakout detection using Bollinger Band boundaries |
 
+The [wavelet study](research/wavelet_edge/README.md) evaluated the predictor
+before [#73](https://github.com/cryptuon/dgbit/pull/73) fixed the
+[inactive default signal](https://github.com/cryptuon/dgbit/issues/71).
+The study did not evaluate the revised default.
+
 ### Creating Custom Strategies
 
 ```python

@@ -8,6 +8,11 @@ The base strategy class (`BaseStrategy`) and `WaveletReversalStrategy` live in `
 
 ### Wavelet Reversal Strategy
 
+!!! note "Which predictor did the study evaluate?"
+    The [wavelet study](https://github.com/cryptuon/dgbit/tree/main/research/wavelet_edge)
+    measured the predictor before [#73](https://github.com/cryptuon/dgbit/pull/73).
+    Its results do not cover the revised default, which uses the finest detail band (`cD1`).
+
 Registry name: `wavelet_reversal`. `generate_signal()` delegates to `dgbit_core.models.predictor.PricePredictor`, which performs a Daubechies wavelet decomposition.
 
 ```python
