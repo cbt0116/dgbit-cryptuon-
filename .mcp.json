@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "dgbit": {
+      "command": "python",
+      "args": [
+        "-I",
+        "-c",
+        "import shutil, sys, os; cmd = shutil.which('dgbit-mcp') or sys.exit(\"Install with pip install 'dgbit[mcp]' and activate its environment\"); os.execl(cmd, cmd)"
+      ]
+    }
+  }
+}

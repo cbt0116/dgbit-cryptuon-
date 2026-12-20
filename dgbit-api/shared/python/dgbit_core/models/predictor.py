@@ -8,7 +8,7 @@ class PricePredictor:
     def __init__(self):
         self.wavelet = 'db1'  # Daubechies 1 wavelet
         self.level = 3        # Decomposition level
-        self.window_size = 60 # Analysis window (1 hour)
+        self.window_size = 60  # Number of closes, independent of the candle interval
 
     def decompose_signal(self, data: np.ndarray) -> tuple[np.ndarray, list[np.ndarray]]:
         """Perform wavelet decomposition on price data"""
@@ -16,49 +16,43 @@ class PricePredictor:
         return coeffs[0], coeffs[1:]
 
     def detect_trend_change(self, approximation: np.ndarray, details: list[np.ndarray]) -> float:
-        """
-        Analyze wavelet coefficients to detect potential trend changes
-        Returns probability of trend reversal
-        """
-        # Check if we have enough data
-        if len(approximation) < 10:
+        """Score a falling trend when the finest detail band dominates."""
+        # The default 60-close db1 decomposition yields eight level-3 approximations.
+        lookback = 5
+        if len(approximation) < lookback or not details:
+            return 0.0
+        if any(len(band) < lookback for band in details):
             return 0.0
 
-        # Analyze the approximation coefficient (main trend)
-        trend_direction = np.diff(approximation[-5:]).mean()
+        # The sign of the mean difference depends only on the endpoints.
+        # Ignore roundoff between equal coefficients of the normalised signal.
+        falling = approximation[-1] < approximation[-lookback] - 1e-12
+        if not falling:
+            return 0.0
 
-        # Analyze detail coefficients (high-frequency components)
-        detail_energies = [np.abs(d[-5:]).mean() for d in details]
-
-        # Higher energy in detail coefficients suggests potential reversal
-        total_energy = sum(detail_energies)
-        energy_ratio = detail_energies[0] / total_energy if total_energy > 0 else 0
-
-        # Combine signals
-        if trend_direction < 0 and energy_ratio > 0.5:
-            # Downtrend with high short-term energy suggests potential reversal
-            return min(1.0, energy_ratio * 1.5)
+        # wavedec returns details from coarsest to finest (cD3, cD2, cD1 at level 3).
+        magnitudes = [np.abs(band[-lookback:]).mean() for band in details]
+        total = sum(magnitudes)
+        finest_share = magnitudes[-1] / total if total > 0 else 0.0
+        if finest_share > 0.5:
+            return min(1.0, float(finest_share) * 1.5)
 
         return 0.0
 
     def predict(self, df: pd.DataFrame) -> float:
-        """Predict probability of trend reversal"""
+        """Score the most recent complete window of closes, returning zero during warm-up."""
         if len(df) < self.window_size:
             return 0.0
 
-        # Get recent price data
-        prices = df['close'].values[-self.window_size:]
+        prices = df['close'].iloc[-self.window_size:].to_numpy(dtype=float, na_value=np.nan)
+        if not np.isfinite(prices).all():
+            return 0.0
+        scale = prices.std()
+        if scale == 0:
+            return 0.0
 
-        # Normalize prices to improve wavelet analysis
-        normalized_prices = (prices - prices.mean()) / prices.std()
-
-        # Perform wavelet decomposition
-        approximation, details = self.decompose_signal(normalized_prices)
-
-        # Detect potential trend change
-        reversal_probability = self.detect_trend_change(approximation, details)
-
-        return reversal_probability
+        approximation, details = self.decompose_signal((prices - prices.mean()) / scale)
+        return self.detect_trend_change(approximation, details)
 
     def train(self, df: pd.DataFrame):
         """No training needed for wavelet analysis"""

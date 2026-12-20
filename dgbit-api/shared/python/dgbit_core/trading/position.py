@@ -50,6 +50,7 @@ class Position:
     stop_loss_price: float
     exit_price: float | None = None
     exit_time: datetime | None = None
+    entry_fee: float = 0.0
 
     def __post_init__(self):
         self._is_open = True

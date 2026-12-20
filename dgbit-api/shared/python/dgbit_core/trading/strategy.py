@@ -212,7 +212,8 @@ class BaseStrategy(ABC):
             signal_confidence: Confidence in the signal (0.0 to 1.0)
 
         Returns:
-            Position size in base currency
+            Quote-currency budget. The backtester divides this by the entry
+            fill price to obtain the base-asset quantity.
         """
         return capital * self.position_size_pct * signal_confidence
 

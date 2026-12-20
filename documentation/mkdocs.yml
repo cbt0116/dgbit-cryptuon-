@@ -98,8 +98,10 @@ nav:
     - guides/index.md
     - Trading Strategies: guides/strategies.md
     - Backtesting: guides/backtesting.md
+    - Paper Trading: guides/paper-trading.md
     - Live Trading: guides/live-trading.md
     - Custom Strategies: guides/custom-strategies.md
+    - Read-only MCP server: guides/mcp.md
     - Coding Agents: guides/coding-agents.md
   - API Reference:
     - api/index.md
@@ -121,6 +123,7 @@ nav:
     - Configuration Options: reference/configuration.md
     - Built-in Strategies: reference/strategies-ref.md
     - Changelog: reference/changelog.md
+  - Contributing: contributing.md
 
 extra:
   homepage: https://dgbit.cryptuon.com/

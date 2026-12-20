@@ -10,9 +10,11 @@ Provides:
 
 import asyncio
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from enum import Enum
 from typing import Any
 
@@ -87,6 +89,7 @@ class Order:
             "avg_price": self.avg_price,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
+            **({"error": self.error} if self.error else {}),
         }
 
 
@@ -152,9 +155,50 @@ class ExecutionConfig:
     api_key: str | None = None
     api_secret: str | None = None
     testnet: bool = field(default_factory=resolve_testnet)
+    # Retained for constructor compatibility. Only explicit order limits apply.
     default_quantity: float = 0.001
     max_leverage: float = 10.0
     risk_per_trade: float = 0.02
+    max_order_qty: dict[str, float] = field(default_factory=dict)
+    max_order_notional: float | None = None
+
+    def __post_init__(self) -> None:
+        limits = {}
+        for symbol, limit in self.max_order_qty.items():
+            key = symbol.strip().upper()
+            if not key or key in limits:
+                raise ValueError(f"Empty or duplicate max_order_qty symbol: {symbol!r}")
+            if isinstance(limit, bool) or not math.isfinite(limit) or limit < 0:
+                raise ValueError(f"max_order_qty for {key} must be finite and nonnegative")
+            limits[key] = limit
+        self.max_order_qty = limits
+        cap = self.max_order_notional
+        if cap is not None and (isinstance(cap, bool) or not math.isfinite(cap) or cap < 0):
+            raise ValueError("max_order_notional must be finite and nonnegative")
+
+    def order_limit_error(self, order: Order) -> str | None:
+        """Check the requested base quantity and quote notional before submission."""
+        for name, value in (
+            ("quantity", order.quantity), ("price", order.price), ("stop_price", order.stop_price),
+        ):
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                return f"{name} must be positive and finite"
+
+        symbol = order.symbol.strip().upper()
+        limit = self.max_order_qty.get(symbol)
+        if limit is not None and order.quantity > limit:
+            return f"{symbol} quantity {order.quantity} exceeds max_order_qty {limit}"
+
+        cap = self.max_order_notional
+        if cap is not None:
+            # Market and stop-market orders have no enforceable order price.
+            if order.order_type not in (OrderType.LIMIT, OrderType.STOP_LIMIT) or order.price is None:
+                return "max_order_notional requires a limit or stop-limit order with a price"
+            # Decimal inputs exactly at the cap must not fail due to float multiplication.
+            notional = Decimal(str(order.quantity)) * Decimal(str(order.price))
+            if notional > Decimal(str(cap)):
+                return f"{symbol} notional {notional} exceeds max_order_notional {cap}"
+        return None
 
 
 class ExchangeAdapter:
@@ -438,6 +482,7 @@ class SimulatedAdapter(ExchangeAdapter):
             fee=order.quantity * current_price * 0.001,  # 0.1% fee
         )
         self._trades.append(trade)
+        order.metadata["fee"] = trade.fee
 
         # Update balance
         cost = order.quantity * current_price
@@ -579,7 +624,24 @@ class ExecutionService(ServiceBase):
         else:
             return {"error": f"Unknown command: {command}"}
 
-    async def _create_order(self, payload: dict) -> dict[str, Any]:
+    @staticmethod
+    def _rejection(order: Order, reason: str) -> dict[str, Any]:
+        order.status = OrderStatus.REJECTED
+        order.error = reason
+        logger.warning("Rejected {} order: {}", order.symbol, reason)
+        details = order.to_dict()
+        # A rejected NaN or infinity cannot be echoed in a JSON response.
+        for key in ("quantity", "price", "stop_price"):
+            if details[key] is not None and not math.isfinite(details[key]):
+                details[key] = None
+        return {
+            "success": False,
+            "status": order.status.value,
+            "error": reason,
+            "order": details,
+        }
+
+    async def _create_order(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Create a new order."""
         try:
             order = Order(
@@ -588,16 +650,16 @@ class ExecutionService(ServiceBase):
                 side=OrderSide(payload["side"]),
                 order_type=OrderType(payload.get("order_type", "market")),
                 quantity=float(payload["quantity"]),
-                price=float(payload["price"]) if payload.get("price") else None,
-                stop_price=float(payload["stop_price"]) if payload.get("stop_price") else None,
+                price=float(payload["price"]) if payload.get("price") is not None else None,
+                stop_price=float(payload["stop_price"]) if payload.get("stop_price") is not None else None,
             )
 
-            # Apply risk management
-            if self._config.risk_per_trade < 1.0:
-                max_qty = self._config.default_quantity * (1 + self._config.risk_per_trade)
-                order.quantity = min(order.quantity, max_qty)
+            if error := self._config.order_limit_error(order):
+                return self._rejection(order, error)
 
             order = await self._adapter.create_order(order)
+            if order.status == OrderStatus.REJECTED:
+                return self._rejection(order, order.error or "Order rejected by adapter")
 
             self._orders[order.order_id] = order
 
@@ -709,13 +771,15 @@ class ExecutionService(ServiceBase):
             logger.error(f"Get trades error: {e}")
             return {"success": False, "error": str(e)}
 
-    async def _close_position(self, payload: dict) -> dict[str, Any]:
+    async def _close_position(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Close a position."""
         try:
             symbol = payload["symbol"]
             side = PositionSide(payload.get("side", "both"))
 
             positions = await self._adapter.get_positions(symbol)
+            # Check every closing order before submitting any part of the request.
+            orders = []
             for pos in positions:
                 if side == PositionSide.BOTH or pos.side == side:
                     # Create closing order
@@ -726,8 +790,15 @@ class ExecutionService(ServiceBase):
                         order_type=OrderType.MARKET,
                         quantity=pos.quantity,
                     )
-                    order = await self._adapter.create_order(order)
-                    self._orders[order.order_id] = order
+                    if error := self._config.order_limit_error(order):
+                        return self._rejection(order, error)
+                    orders.append(order)
+
+            for order in orders:
+                order = await self._adapter.create_order(order)
+                if order.status == OrderStatus.REJECTED:
+                    return self._rejection(order, order.error or "Order rejected by adapter")
+                self._orders[order.order_id] = order
 
             return {"success": True, "message": "Position close requested"}
 

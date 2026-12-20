@@ -6,7 +6,7 @@ This guide covers deploying dgbit for live trading on Bybit.
     Live trading involves real financial risk. Always start with testnet, use proper risk management, and never risk more than you can afford to lose.
 
 !!! note "Status: in progress"
-    The Bybit V5 adapter (`dgbit_data.adapters.bybit`) covers orders, balances and positions, but the execution service (`dgbit_services/execution.py`) still uses the pre-V5 pybit API and its risk step is only a quantity cap. The REST API has no authentication. Treat live trading as experimental and stay on testnet. See the [project status](https://github.com/cryptuon/dgbit#project-status).
+    The Bybit V5 adapter (`dgbit_data.adapters.bybit`) covers orders, balances and positions, but the execution service (`dgbit_services/execution.py`) still uses the pre-V5 pybit API. Its [per-order limits](../api/rest-api.md#order-limits) are disabled by default. The REST API has no authentication. Treat live trading as experimental and stay on testnet. See the [project status](https://github.com/cryptuon/dgbit#project-status).
 
 ## Prerequisites
 
@@ -48,35 +48,11 @@ BYBIT_API_SECRET=your_mainnet_secret
 BYBIT_TESTNET=false
 ```
 
-## Real-Time Trader
+## Simulate a strategy
 
-### Basic Setup
-
-`RealtimeTrader` constructs its own `BybitDataFetcher` from the API credentials you pass. Its public surface is intentionally small:
-
-```python
-from dgbit_core.trading.realtime_trader import RealtimeTrader
-
-trader = RealtimeTrader(api_key="your_key", api_secret="your_secret")
-```
-
-The internal `self.strategy` defaults to `TradingStrategy` (an alias for `WaveletReversalStrategy`). Swap it before calling `run()` if you need a different strategy:
-
-```python
-from dgbit_core.trading import RSIStrategy
-
-trader.strategy = RSIStrategy(period=14)
-```
-
-### Running the Trader
-
-`RealtimeTrader.run(symbol)` is **synchronous**. It loads historical data, trains the strategy, subscribes to Bybit's WebSocket kline stream, and re-trains every 10 minutes:
-
-```python
-trader.run("BTCUSDT")  # blocks; runs until interrupted
-```
-
-There is no built-in async `start()` / `stop()` or `close_position()` helper today; manual position management goes through the underlying Bybit session or the REST API exposed by `dgbit-api`.
+The old `RealtimeTrader` has been replaced by [paper trading](paper-trading.md).
+Use a CSV or public testnet spot candles. The paper session needs no credentials
+and all fills are local.
 
 ## Via the API
 
