@@ -52,6 +52,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+mcp = ["mcp>=2.4,<3"]
 dev = [
     "hypothesis>=6.100.0",
     "pytest>=8.0.0",
@@ -82,6 +83,7 @@ dgbit = "dgbit_cli:main"
 dgbit-api = "dgbit_api.main:run"
 dgbit-worker = "dgbit_api.workers.backtest_runner:main"
 dgbit-service-bus = "dgbit_services.orchestrator:main"
+dgbit-mcp = "dgbit_core.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]

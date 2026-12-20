@@ -24,9 +24,10 @@ agent follows dgbit's real API and known limits instead of guessing.
 | OpenAI Codex CLI | The same skills | [Plugin](#codex) |
 | Cursor, Gemini CLI, VS Code agent mode | The rules, from a snippet in your project's `AGENTS.md` | [Snippet](#other-agents) |
 
-dgbit has no MCP server yet. A read-only one (list strategies, run a backtest on cached candles)
-is proposed in [#35](https://github.com/cryptuon/dgbit/issues/35); until it lands, agents use the
-Python library directly.
+The optional [read-only MCP server](mcp.md) lists strategies, describes their
+settings, checks cache coverage and runs backtests on cached Bybit candles.
+The plugin includes a launcher. Install the MCP extra in the active environment
+before enabling it.
 
 | Component | Name | Use |
 |---|---|---|
