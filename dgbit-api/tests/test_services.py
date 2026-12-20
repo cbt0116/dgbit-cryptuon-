@@ -134,22 +134,36 @@ class TestJobQueue:
 
     def test_job_store_update_status(self):
         """Test job status updates."""
+        from dataclasses import replace
+
         store = JobStore()
         job = Job(job_id="test-001", job_type="backtest", payload={})
         store.create(job)
 
-        # Update status - need to also add to new status list
-        job.status = JobStatus.RUNNING
-        store._by_status[JobStatus.RUNNING].append(job.job_id)  # Add to index
-        store.update(job)
+        running = replace(job, status=JobStatus.RUNNING)
+        store.update(running)
+        assert store.get(job.job_id) == running
+        assert store.list_by_status(JobStatus.PENDING) == []
+        assert store.list_by_status(JobStatus.RUNNING) == [running]
 
-        # Verify update
-        retrieved = store.get("test-001")
-        assert retrieved.status == JobStatus.RUNNING
+    def test_queue_exhausts_retry_budget(self):
+        from dgbit_services import JobQueue
 
-        # Check by_status index
-        running = store.list_by_status(JobStatus.RUNNING)
-        assert len(running) == 1
+        queue = JobQueue()
+        job = queue.create_job("backtest", {"symbol": "BTCUSDT"}, max_retries=1)
+        queue.mark_running(job.job_id, "worker-a")
+        retry = queue.mark_failed(job.job_id, "Temporary failure")
+        assert retry.status == JobStatus.PENDING
+        assert retry.to_job_message().retry_count == 1
+
+        queue.mark_running(job.job_id, "worker-b")
+        queue.mark_failed(job.job_id, "Final failure")
+        failed = queue.get_job(job.job_id)
+        assert failed.status == JobStatus.FAILED
+        assert failed.worker_id == "worker-b"
+        assert failed.error == "Final failure"
+        assert failed.retry_count == 1
+        assert queue.cancel(job.job_id) is None
 
 
 class TestExecutionModels:
@@ -681,6 +695,37 @@ def klines_service(tmp_path):
 
 
 class TestGetKlines:
+    def test_data_client_reads_and_clears_cached_candles(self, klines_service, monkeypatch):
+        from dgbit_data import client
+        from dgbit_data.models import DataSource, Interval
+
+        service, session = klines_service
+        # Keep both sides of the wire format and replace only the NNG transport.
+        monkeypatch.setattr(
+            client, "request_reply", lambda address, data, timeout: service.handle_message(data)
+        )
+        data = client.DataServiceClient()
+        request = {
+            "symbol": "BTCUSDT",
+            "interval": "1h",
+            "limit": 2,
+            "start_time": datetime(2025, 1, 1, tzinfo=UTC),
+            "end_time": datetime(2025, 1, 1, 1, tzinfo=UTC),
+        }
+        live = data.get_klines(**request)
+        cached = data.get_klines(**request)
+        assert live.source == DataSource.LIVE
+        assert cached.source == DataSource.CACHE
+        assert cached.data == live.data
+        assert cached.interval == Interval.H1
+        assert cached.start_time == request["start_time"]
+        assert cached.end_time == request["end_time"]
+        session.get_kline.assert_called_once()
+
+        assert data.get_cache_status()["total_files"] == 1
+        assert data.clear_cache() > 0
+        assert data.get_cache_status()["total_files"] == 0
+
     def test_hourly_klines_round_trip_through_parquet(self, klines_service, tmp_path):
         service, session = klines_service
         payload = {"symbol": "BTCUSDT", "interval": "60"}
