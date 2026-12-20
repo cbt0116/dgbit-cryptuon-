@@ -1,19 +1,22 @@
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from loguru import logger
+from tortoise.contrib.fastapi import RegisterTortoise
 
 from dgbit_api.api.paper import router as paper_router
 from dgbit_api.api.routes import router
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import setup_logging
-from dgbit_api.db.connection import close_db, init_db
+from dgbit_api.db import connection
+from dgbit_api.infra.job_events import receive_worker_events
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan manager for startup/shutdown."""
     # Startup
     setup_logging(
@@ -23,14 +26,15 @@ async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
     logger.info("Bybit environment: {}", "testnet" if settings.bybit_testnet else "mainnet")
 
-    # Initialize database
-    await init_db()
-
-    yield
-
-    # Shutdown
-    logger.info("Shutting down application...")
-    await close_db()
+    # The lifespan and requests run in separate tasks. RegisterTortoise makes
+    # the database context available to both and closes it on shutdown.
+    async with (
+        RegisterTortoise(
+            app, db_url=connection.DATABASE_URL, modules=connection.DB_MODULES, generate_schemas=True,
+        ),
+        receive_worker_events(settings.nng_event_address),
+    ):
+        yield
 
 
 app = FastAPI(

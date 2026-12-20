@@ -68,7 +68,7 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_evt.ipc
+      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
       - BYBIT_API_KEY=${BYBIT_API_KEY:-}
       - BYBIT_API_SECRET=${BYBIT_API_SECRET:-}
       - BYBIT_TESTNET=${BYBIT_TESTNET:-true}
@@ -88,6 +88,12 @@ services:
   backtest-worker:
     image: cryptuon/dgbit-api:latest
     command: ["python", "-m", "dgbit_api.workers.backtest_runner"]
+    environment:
+      - NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
+      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
+    volumes:
+      - dgbit-db:/app/db
+      - dgbit-ipc:/tmp
     depends_on:
       api:
         condition: service_healthy

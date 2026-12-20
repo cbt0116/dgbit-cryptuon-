@@ -18,7 +18,7 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_evt.ipc
+      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
       - BYBIT_API_KEY=${BYBIT_API_KEY:-}
       - BYBIT_API_SECRET=${BYBIT_API_SECRET:-}
       - BYBIT_TESTNET=${BYBIT_TESTNET:-true}
@@ -54,7 +54,7 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_evt.ipc
+      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
       - BYBIT_API_KEY=${BYBIT_API_KEY:-}
       - BYBIT_API_SECRET=${BYBIT_API_SECRET:-}
       - BYBIT_TESTNET=${BYBIT_TESTNET:-true}

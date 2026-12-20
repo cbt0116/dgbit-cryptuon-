@@ -12,7 +12,7 @@
       <div v-for="strategy in strategies" :key="strategy.name" class="card cursor-pointer hover:border-dgbit-500">
         <div class="flex justify-between">
           <div><h3 class="font-bold text-lg">{{ strategy.name }}</h3><p class="text-sm text-gray-400 mt-1">{{ strategy.description }}</p></div>
-          <span class="text-xs text-dgbit-400">v{{ strategy.version }}</span>
+          <span v-if="strategy.version" class="text-xs text-dgbit-400">v{{ strategy.version }}</span>
         </div>
         <div class="mt-4 flex gap-2">
           <button class="flex-1 btn btn-secondary text-sm py-1" @click="runQuickBacktest(strategy)">Quick Test</button>
@@ -25,13 +25,14 @@
       <div class="card-header">Recent Backtests</div>
       <div v-if="backtestResults.length === 0" class="text-center py-8 text-gray-400">No backtest results yet</div>
       <table v-else class="table">
-        <thead><tr><th>Strategy</th><th>Symbol</th><th>Return</th><th>Win Rate</th><th>Date</th></tr></thead>
+        <thead><tr><th>Strategy</th><th>Symbol</th><th>Status</th><th>Return</th><th>Win Rate</th><th>Date</th></tr></thead>
         <tbody>
-          <tr v-for="r in backtestResults" :key="r.id">
-            <td>{{ r.strategy }}</td><td>{{ r.symbol }}</td>
-            <td :class="r.total_return >= 0 ? 'text-green-400' : 'text-red-400'">{{ r.total_return >= 0 ? '+' : '' }}{{ r.total_return?.toFixed(2) }}%</td>
-            <td>{{ r.win_rate?.toFixed(2) }}%</td>
-            <td>{{ formatTime(r.created_at) }}</td>
+          <tr v-for="job in backtestResults" :key="job.uuid">
+            <td>{{ job.payload.strategy }}</td><td>{{ job.payload.symbol }}</td>
+            <td>{{ job.status }}</td>
+            <td>{{ formatPercent(job.result?.metrics?.total_return) }}</td>
+            <td>{{ formatPercent(job.result?.metrics?.win_rate) }}</td>
+            <td>{{ formatTime(job.created_at) }}</td>
           </tr>
         </tbody>
       </table>
@@ -59,7 +60,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useStrategyStore } from '@/stores/strategies'
 
 const strategyStore = useStrategyStore()
@@ -67,15 +68,14 @@ const showBacktestModal = ref(false)
 const loading = ref(false)
 const backtestResults = ref([])
 
-const strategies = ref([
-  { name: 'wavelet_reversal', description: 'Wavelet-based mean reversal', version: '1.0.0' },
-  { name: 'rsi_divergence', description: 'RSI divergence signals', version: '1.0.0' },
-  { name: 'trend_following', description: 'Multi-timeframe trend', version: '1.0.0' },
-])
+const strategies = computed(() => strategyStore.strategies?.length
+  ? strategyStore.strategies
+  : [{ name: 'wavelet_reversal' }])
 
 const backtestForm = ref({ strategy: 'wavelet_reversal', symbol: 'BTCUSDT', interval: '1h', limit: 1000, initial_capital: 10000 })
 
 function formatTime(t) { return t ? new Date(t).toLocaleString() : '-' }
+function formatPercent(value) { return Number.isFinite(value) ? (value * 100).toFixed(2) + '%' : '-' }
 
 async function runQuickBacktest(s) { backtestForm.value.strategy = s.name; showBacktestModal.value = true }
 

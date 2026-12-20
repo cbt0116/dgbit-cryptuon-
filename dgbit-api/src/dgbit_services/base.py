@@ -7,8 +7,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
+
+if TYPE_CHECKING:
+    import pynng
 
 # =============================================================================
 # Core Enums and Models
@@ -262,9 +265,9 @@ class EventPublisher:
 
     def __init__(self, address: str = "ipc:///tmp/dgbit_evt.ipc"):
         self.address = address
-        self._socket = None
+        self._socket: pynng.Pub0 | None = None
 
-    def connect(self):
+    def connect(self) -> None:
         """Connect to the event bus."""
         import pynng
         self._socket = pynng.Pub0(listen=self.address)
@@ -275,9 +278,10 @@ class EventPublisher:
         """Publish an event."""
         if self._socket is None:
             self.connect()
+        assert self._socket is not None
         self._socket.send(event.to_bytes())
 
-    def close(self):
+    def close(self) -> None:
         """Close the publisher."""
         if self._socket:
             self._socket.close()

@@ -1,10 +1,12 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
+from types import ModuleType
 
 from loguru import logger
 from tortoise import Tortoise, connections
 
 DATABASE_URL = "sqlite://db/dgbit.db"
+DB_MODULES: dict[str, Iterable[str | ModuleType]] = {"models": ["dgbit_api.db.models"]}
 
 
 async def init_db() -> None:
@@ -13,7 +15,7 @@ async def init_db() -> None:
 
     await Tortoise.init(
         db_url=DATABASE_URL,
-        modules={"models": ["dgbit_api.db.models"]},
+        modules=DB_MODULES,
     )
 
     # Generate schemas

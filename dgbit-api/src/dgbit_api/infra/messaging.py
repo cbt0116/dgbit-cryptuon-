@@ -5,6 +5,8 @@ from typing import Any
 import pynng
 from loguru import logger
 
+from dgbit_core.nng import arequest_reply
+
 
 class NNGClient:
     """Async NNG request-reply client for API to worker communication."""
@@ -12,39 +14,21 @@ class NNGClient:
     def __init__(self, address: str, timeout_ms: int = 30000):
         self.address = address
         self.timeout_ms = timeout_ms
-        self._socket: pynng.Req0 | None = None
 
     async def connect(self) -> None:
-        """Establish connection to the worker."""
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, self._sync_connect)
-
-    def _sync_connect(self) -> None:
-        self._socket = pynng.Req0(dial=self.address, block=False)
-        logger.info(f"NNG client connected to {self.address}")
+        """Kept for compatibility. Each request opens its own socket."""
 
     async def send(self, message: dict[str, Any]) -> dict[str, Any]:
         """Send a message and wait for response."""
-        if self._socket is None:
-            await self.connect()
-
+        # Concurrent jobs must not share a Req0 socket or consume each other's replies.
         data = json.dumps(message).encode("utf-8")
-        loop = asyncio.get_event_loop()
-
-        def _send_recv():
-            self._socket.send(data)
-            response = self._socket.recv()
-            return json.loads(response.decode("utf-8"))
-
-        return await loop.run_in_executor(None, _send_recv)
+        reply = json.loads(await arequest_reply(self.address, data, self.timeout_ms))
+        if not isinstance(reply, dict):
+            raise ValueError("Expected a JSON object from the worker")
+        return reply
 
     async def close(self) -> None:
-        """Close the connection."""
-        if self._socket:
-            loop = asyncio.get_event_loop()
-            await loop.run_in_executor(None, self._socket.close)
-            self._socket = None
-            logger.info("NNG client connection closed")
+        """Kept for compatibility. The request socket is already closed."""
 
 
 class NNGWorker:

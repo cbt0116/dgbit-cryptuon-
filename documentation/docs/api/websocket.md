@@ -1,334 +1,84 @@
-# WebSocket Reference
+# WebSocket reference
 
-dgbit-api exposes two WebSocket endpoints. They are currently scaffolds: the routes accept connections and echo client messages back, but the NNG event bus is not yet wired into them. Treat the documented event payloads below as the **planned** envelope shape, not as something the API will emit unprompted today.
+Connect to the API before submitting a backtest. The API sends a JSON message
+whenever it receives a new job status. No subscription command is required.
 
-## Connection
+| Endpoint | Messages |
+| --- | --- |
+| `/api/ws/events` | Live job updates across all jobs |
+| `/api/ws/jobs/{job_uuid}` | A `subscribed` confirmation followed by updates for that UUID only |
 
-### Event Stream
+Use the `job_id` returned by `POST /api/backtests` as the UUID. The POST waits for
+the worker reply, so the job may already be complete when you receive the ID.
+Fetch `GET /api/jobs/{job_uuid}` to check the current state, results and errors.
 
-```
-ws://localhost:8000/api/ws/events
-```
-
-The route is implemented in `dgbit_api.api.routes.websocket_events`. Today it sends `{"type": "ping", "received": <client message>}` back for every message received and registers the connection in a `ConnectionManager` so that future event-bus integration can broadcast to all subscribers.
-
-### Job-Specific Stream
-
-```
-ws://localhost:8000/api/ws/jobs/{job_uuid}
-```
-
-The route emits a single `{"type": "subscribed", "job_uuid": "...", "message": "..."}` on connect and replies to client messages with `{"type": "ack", "job_uuid": "..."}`.
-
-## Event Format
-
-All events follow this format:
+## Message format
 
 ```json
 {
-    "type": "event.type",
-    "timestamp": "2024-01-15T10:30:00Z",
-    "payload": { ... }
+  "type": "job.created",
+  "timestamp": "2026-12-19T18:30:00+00:00",
+  "payload": {
+    "job_id": "550e8400-e29b-41d4-a716-446655440000",
+    "job_type": "backtest",
+    "status": "pending"
+  }
 }
 ```
 
-## Planned Event Types
+The timestamp records when the API prepared the notification in UTC.
+All five events use the same payload fields.
 
-The `EventPublisher` / `EventSubscriber` classes in `dgbit_services.events` define a generic NNG pub/sub layer. The event-type strings below are the conventions used elsewhere in the codebase (notably the route docstring lists `job.created`, `job.started`, `job.completed`, `job.failed`, and `trade.executed`). Wire them into the WebSocket layer once the bridge is implemented.
+| Event | Status | When sent |
+| --- | --- | --- |
+| `job.created` | `pending` | The API saved the new job. |
+| `job.started` | `running` | The worker marked the job as running. |
+| `job.completed` | `completed` | The worker saved the result. |
+| `job.failed` | `failed` | The worker recorded a failure. |
+| `job.cancelled` | `cancelled` | The API saved a cancellation. This does not stop a worker already running. |
 
-### Job Events
+A dispatch problem can leave a job pending. Check the POST response for a
+`warning` and use the [REST API](rest-api.md) to inspect the job.
 
-#### job.created
+## Example
 
-Emitted when a new job is created.
-
-```json
-{
-    "type": "job.created",
-    "timestamp": "2024-01-15T10:30:00Z",
-    "payload": {
-        "job_id": "550e8400-e29b-41d4-a716-446655440000",
-        "job_type": "backtest",
-        "status": "pending"
-    }
-}
-```
-
-#### job.started
-
-Emitted when a job starts processing.
-
-```json
-{
-    "type": "job.started",
-    "timestamp": "2024-01-15T10:30:01Z",
-    "payload": {
-        "job_id": "550e8400-e29b-41d4-a716-446655440000",
-        "job_type": "backtest",
-        "status": "running"
-    }
-}
-```
-
-#### job.completed
-
-Emitted when a job completes successfully.
-
-```json
-{
-    "type": "job.completed",
-    "timestamp": "2024-01-15T10:30:45Z",
-    "payload": {
-        "job_id": "550e8400-e29b-41d4-a716-446655440000",
-        "job_type": "backtest",
-        "status": "completed",
-        "result": {
-            "total_trades": 15,
-            "win_rate": 0.60,
-            "total_return": 0.12
-        }
-    }
-}
-```
-
-#### job.failed
-
-Emitted when a job fails.
-
-```json
-{
-    "type": "job.failed",
-    "timestamp": "2024-01-15T10:30:45Z",
-    "payload": {
-        "job_id": "550e8400-e29b-41d4-a716-446655440000",
-        "job_type": "backtest",
-        "status": "failed",
-        "error": "Insufficient data for backtest"
-    }
-}
-```
-
-### Trade Events
-
-#### trade.entered
-
-Emitted when a position is opened.
-
-```json
-{
-    "type": "trade.entered",
-    "timestamp": "2024-01-15T10:30:00Z",
-    "payload": {
-        "symbol": "BTCUSDT",
-        "side": "long",
-        "quantity": 0.001,
-        "entry_price": 42150.00,
-        "take_profit": 42993.00,
-        "stop_loss": 41728.50,
-        "strategy": "wavelet_reversal"
-    }
-}
-```
-
-#### trade.exited
-
-Emitted when a position is closed.
-
-```json
-{
-    "type": "trade.exited",
-    "timestamp": "2024-01-15T11:15:00Z",
-    "payload": {
-        "symbol": "BTCUSDT",
-        "side": "long",
-        "quantity": 0.001,
-        "entry_price": 42150.00,
-        "exit_price": 42993.00,
-        "exit_type": "take_profit",
-        "pnl": 0.843,
-        "pnl_pct": 2.0,
-        "duration_minutes": 45
-    }
-}
-```
-
-### Signal Events
-
-#### signal.generated
-
-Emitted when a strategy generates a signal.
-
-```json
-{
-    "type": "signal.generated",
-    "timestamp": "2024-01-15T10:30:00Z",
-    "payload": {
-        "strategy": "wavelet_reversal",
-        "symbol": "BTCUSDT",
-        "signal_value": 0.82,
-        "direction": "long",
-        "confidence": "high"
-    }
-}
-```
-
-## Client Examples
-
-### JavaScript/Browser
-
-```javascript
-const ws = new WebSocket('ws://localhost:8000/api/ws/events');
-
-ws.onopen = () => {
-    console.log('Connected to event stream');
-};
-
-ws.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-    console.log(`Event: ${data.type}`, data.payload);
-    
-    switch (data.type) {
-        case 'job.completed':
-            handleJobComplete(data.payload);
-            break;
-        case 'trade.entered':
-            handleTradeEnter(data.payload);
-            break;
-        case 'trade.exited':
-            handleTradeExit(data.payload);
-            break;
-    }
-};
-
-ws.onerror = (error) => {
-    console.error('WebSocket error:', error);
-};
-
-ws.onclose = () => {
-    console.log('Disconnected from event stream');
-    // Implement reconnection logic
-};
-
-function handleJobComplete(payload) {
-    console.log(`Job ${payload.job_id} completed`);
-    console.log(`Win rate: ${(payload.result.win_rate * 100).toFixed(1)}%`);
-}
-```
-
-### Python
+Run this client with the API and worker running, then submit a backtest from
+the dashboard or another terminal.
 
 ```python
 import asyncio
-import websockets
 import json
 
-async def event_listener():
-    uri = "ws://localhost:8000/api/ws/events"
-    
-    async with websockets.connect(uri) as ws:
-        print("Connected to event stream")
-        
+import websockets
+
+
+async def monitor_jobs():
+    async with websockets.connect("ws://localhost:8000/api/ws/events") as ws:
         async for message in ws:
             event = json.loads(message)
-            event_type = event['type']
-            payload = event['payload']
-            
-            print(f"Event: {event_type}")
-            
-            if event_type == 'job.completed':
-                print(f"  Job {payload['job_id']} completed")
-                print(f"  Win rate: {payload['result']['win_rate']:.1%}")
-            
-            elif event_type == 'trade.entered':
-                print(f"  Entered {payload['side']} {payload['symbol']}")
-                print(f"  Entry: {payload['entry_price']}")
-            
-            elif event_type == 'trade.exited':
-                print(f"  Exited {payload['symbol']}")
-                print(f"  PnL: {payload['pnl_pct']:.2%}")
+            if event["type"].startswith("job."):
+                job = event["payload"]
+                print(job["job_id"], job["status"])
 
-asyncio.run(event_listener())
+
+asyncio.run(monitor_jobs())
 ```
 
-### Python with Reconnection
+For compatibility, sending text on the global stream returns a `ping` message
+with a `received` field. The per-job stream replies with `ack` and `job_uuid`.
+These control messages are separate from job updates.
 
-```python
-import asyncio
-import websockets
-import json
-from typing import Callable
+## Delivery and deployment
 
-class EventClient:
-    def __init__(self, url: str, handlers: dict[str, Callable] = None):
-        self.url = url
-        self.handlers = handlers or {}
-        self.ws = None
-        self.running = False
-    
-    async def connect(self):
-        self.running = True
-        while self.running:
-            try:
-                async with websockets.connect(self.url) as ws:
-                    self.ws = ws
-                    print("Connected")
-                    await self._listen()
-            except websockets.ConnectionClosed:
-                print("Connection closed, reconnecting...")
-                await asyncio.sleep(5)
-            except Exception as e:
-                print(f"Error: {e}, reconnecting...")
-                await asyncio.sleep(5)
-    
-    async def _listen(self):
-        async for message in self.ws:
-            event = json.loads(message)
-            handler = self.handlers.get(event['type'])
-            if handler:
-                await handler(event['payload'])
-    
-    async def stop(self):
-        self.running = False
-        if self.ws:
-            await self.ws.close()
-
-# Usage
-async def on_trade_entered(payload):
-    print(f"Trade entered: {payload}")
-
-client = EventClient(
-    "ws://localhost:8000/api/ws/events",
-    handlers={
-        'trade.entered': on_trade_entered,
-    }
-)
-
-asyncio.run(client.connect())
-```
-
-## Heartbeat
-
-The server sends periodic ping frames to keep the connection alive. Most WebSocket clients handle this automatically.
-
-If implementing a custom client, respond to ping frames with pong frames.
-
-## Error Handling
-
-### Connection Errors
-
-If the WebSocket connection fails:
-
-1. Wait 5 seconds
-2. Attempt to reconnect
-3. Use exponential backoff for repeated failures
-
-### Message Errors
-
-Invalid messages are logged server-side. The connection remains open.
-
-## Best Practices
-
-1. **Always handle reconnection** - Connections can drop
-2. **Process events asynchronously** - Don't block the message loop
-3. **Filter events** - Only process events you care about
-4. **Implement heartbeat monitoring** - Detect stale connections
+- The API publishes creation and cancellation in the process handling the
+  request. Use one API process for a complete stream of local changes.
+- The worker publishes status updates over NNG. Set `NNG_EVENT_ADDRESS` to the
+  same address in both processes. The default is `ipc:///tmp/dgbit_events.ipc`.
+  Containers using IPC need a shared directory for the socket.
+- Delivery is best effort. Disconnected clients miss events and a slow client
+  may lose older queued updates. After reconnecting, use `GET /api/jobs` or
+  `GET /api/jobs/{job_uuid}` to refresh state. There is no replay.
+- The dashboard uses the same host as the page and switches to `wss` over
+  HTTPS. Vite and nginx forward the `/api/ws/` path to the API.
+- Job filtering does not provide authorization. Keep this unauthenticated API
+  on a trusted local network.

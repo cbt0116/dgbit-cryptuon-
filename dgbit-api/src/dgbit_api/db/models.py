@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -45,17 +45,17 @@ class Job(models.Model):
 
     def mark_running(self) -> None:
         self.status = JobStatus.RUNNING.value
-        self.started_at = datetime.utcnow()
+        self.started_at = datetime.now(UTC)
 
     def mark_complete(self, result: dict[str, Any]) -> None:
         self.status = JobStatus.COMPLETED.value
         self.result = json.dumps(result)
-        self.completed_at = datetime.utcnow()
+        self.completed_at = datetime.now(UTC)
 
     def mark_failed(self, reason: str) -> None:
         self.status = JobStatus.FAILED.value
         self.error = reason
-        self.completed_at = datetime.utcnow()
+        self.completed_at = datetime.now(UTC)
 
 
 # Pydantic schemas for API

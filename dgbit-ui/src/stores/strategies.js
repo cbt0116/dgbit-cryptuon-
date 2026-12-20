@@ -13,7 +13,7 @@ export const useStrategyStore = defineStore('strategies', () => {
     loading.value = true
     try {
       const response = await strategyApi.listStrategies()
-      strategies.value = response.data
+      strategies.value = response.data.strategies
     } catch (e) {
       error.value = e.message
     } finally {
@@ -24,9 +24,10 @@ export const useStrategyStore = defineStore('strategies', () => {
   async function runBacktest(config) {
     loading.value = true
     try {
-      const response = await strategyApi.runBacktest(config)
-      backtestResults.value = response.data
-      return response.data
+      const { data: { job_id } } = await strategyApi.runBacktest(config)
+      const { data: job } = await strategyApi.getBacktestResults(job_id)
+      backtestResults.value = job
+      return job
     } catch (e) {
       error.value = e.message
       throw e

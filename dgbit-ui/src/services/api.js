@@ -52,9 +52,8 @@ export const tradeApi = {
 // Strategy API (uses /api/strategies endpoint)
 export const strategyApi = {
   listStrategies: () => api.get('/strategies'),
-  getStrategy: (name) => api.get(`/strategies/${name}`),
   runBacktest: (config) => api.post('/backtests', config),
-  getBacktestResults: (id) => api.get(`/backtests/${id}`)
+  getBacktestResults: (id) => jobApi.getJob(id)
 }
 
 // Job API (uses /api/jobs endpoints)
