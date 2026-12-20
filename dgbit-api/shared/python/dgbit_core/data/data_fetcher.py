@@ -2,6 +2,7 @@ import pandas as pd
 from loguru import logger
 
 from dgbit_core.config import resolve_testnet
+from dgbit_core.data.stream import stream_spot
 
 
 class BybitDataFetcher:
@@ -53,34 +54,8 @@ class BybitDataFetcher:
         return df.sort_values("timestamp")
 
     def stream_klines(self, symbol: str, callback):
-        """
-        Stream real-time kline data
-        """
-        from pybit.unified_trading import WebSocket
-
-        ws = WebSocket(
-            testnet=self.testnet,
-            channel_type="spot"
-        )
-
-        def handle_kline(message):
-            data = message['data']
-            kline_df = pd.DataFrame([{
-                'timestamp': pd.to_datetime(data['timestamp'], unit='ms'),
-                'open': float(data['open']),
-                'high': float(data['high']),
-                'low': float(data['low']),
-                'close': float(data['close']),
-                'volume': float(data['volume']),
-                'turnover': float(data['turnover'])
-            }])
-            callback(kline_df)
-
-        ws.kline_stream(
-            symbol=symbol,
-            interval="1",
-            callback=handle_kline
-        )
+        """Stream confirmed one-minute candles. Call exit() on the returned socket to stop."""
+        return stream_spot(symbol, "1", callback, testnet=self.testnet)
 
     def get_volatile_pairs(self, min_volume: float = 1000000) -> list[str]:
         """

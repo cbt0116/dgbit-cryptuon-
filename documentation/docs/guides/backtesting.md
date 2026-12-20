@@ -168,6 +168,32 @@ $$\text{Profit Factor} = \frac{\text{Total Profits}}{\text{Total Losses}}$$
   closed trade. `avg_return` averages net returns on entry value.
   `total_fees` includes the entry fee of any outstanding position.
 
+## Simulated execution replay
+
+Run `pytest dgbit-api/tests/test_execution_parity.py -v` from the repository root.
+The test feeds the same synthetic hourly candles to two instances of a breakout
+strategy. A close above the preceding high opens a long and a close below the
+preceding low opens a short. The target is 2% from entry and the stop is 1%.
+The fixture covers both directions, a holding period and a candle that touches
+both levels.
+
+One path runs `Backtester`. The other evaluates the strategy one candle at a
+time and passes market orders to `SimulatedAdapter`. The replay supplies the
+signal close or the first eligible exit level, checking stops before targets.
+It labels the adapter's fills with candle times because the adapter records
+wall time. It checks the sequence, sides and candle times exactly and compares
+prices within an absolute tolerance of `1e-10` USDT with zero slippage.
+
+The adapter debits a fee of 0.001 times each fill's value. The test measures
+that debit from the simulated cash balance on one unit per fill. A flat
+round-trip fee and two fees on the actual fill values can differ by
+`0.001 * abs(exit / entry - 1)` as a fraction of entry value. The comparison
+allows that difference plus `1e-10` for rounding.
+
+Opposite fills affect cash but the adapter tracks buy and sell positions
+separately. The replay does not verify position netting, live exchange orders,
+network timing, liquidity or partial fills.
+
 ## Advanced Backtesting
 
 ### Parameter Optimization
