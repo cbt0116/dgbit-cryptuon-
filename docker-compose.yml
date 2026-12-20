@@ -13,7 +13,7 @@ services:
     image: cryptuon/dgbit-api:latest
     container_name: dgbit-api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
@@ -80,7 +80,8 @@ services:
     image: cryptuon/dgbit-ui:latest
     container_name: dgbit-ui
     ports:
-      - "3000:3000"
+      # The dashboard proxies API requests, so keep its host port local too.
+      - "127.0.0.1:3000:3000"
     environment:
       - VITE_API_URL=http://api:8000
     depends_on:
