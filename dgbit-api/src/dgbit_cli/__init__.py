@@ -57,7 +57,8 @@ def cli(ctx, verbose, log_level):
     # Setup logging
     level = "DEBUG" if verbose else log_level
     logger.remove()
-    logger.add(sys.stdout, level=level, format="{time} | {level} | {message}")
+    log_stream = sys.stderr if ctx.invoked_subcommand == "mcp" else sys.stdout
+    logger.add(log_stream, level=level, format="{time} | {level} | {message}")
 
     # Store context
     ctx.ensure_object(dict)
