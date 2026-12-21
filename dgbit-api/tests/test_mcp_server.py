@@ -95,6 +95,15 @@ async def test_partial_cache_rejected(server, tmp_path):
     assert (await call(server, "run_backtest", **request))["candles"] == 56
 
 
+async def test_backtest_sharpe_trial_inputs(server, tmp_path):
+    seed_cache(tmp_path)
+    with pytest.raises(ToolError, match="sr_variance is required"):
+        await call(server, "run_backtest", **REQUEST, n_trials=2)
+    result = await call(server, "run_backtest", **REQUEST, n_trials=10, sr_variance=0.1)
+    metrics = result["metrics"]
+    assert 0 <= metrics["deflated_sharpe_ratio"] < metrics["probabilistic_sharpe_ratio"] <= 1
+
+
 @pytest.mark.parametrize(
     "invalid",
     [

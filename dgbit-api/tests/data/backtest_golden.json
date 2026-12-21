@@ -13,6 +13,8 @@
     "total_return": 0.021918919375, "avg_return": 0.0232,
     "max_drawdown": 0.026025, "profit_factor": 1.8027120287241882,
     "sharpe_ratio": 0.1455724288216808, "sortino_ratio": 0.388195381065524,
+    "probabilistic_sharpe_ratio": 0.6395817895970854,
+    "deflated_sharpe_ratio": 0.6395817895970854,
     "exposure": 0.6, "open_positions": 0, "unrealized_pnl": 0
   }
 }
