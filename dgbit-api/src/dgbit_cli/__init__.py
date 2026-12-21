@@ -455,7 +455,10 @@ def _backtest_data(data, symbol, interval, limit):
 @click.option("--data", type=click.Path(exists=True, dir_okay=False, path_type=Path),
               help="Read timestamp,open,high,low,close,volume CSV instead of fetching Bybit candles")
 @click.option("--output", "-o", type=click.Path(dir_okay=False), help="Save results JSON")
-def backtest_run(symbol, interval, strategy, initial_capital, limit, data, output):
+@click.option("--n-trials", type=click.IntRange(min=1), default=1, show_default=True)
+@click.option("--sr-variance", type=click.FloatRange(min=0),
+              help="Variance of per-candle Sharpe ratios across tried configurations.")
+def backtest_run(symbol, interval, strategy, initial_capital, limit, data, output, n_trials, sr_variance):
     """Run a backtest on local CSV or Bybit testnet candles."""
     import math
     from dataclasses import asdict
@@ -468,7 +471,9 @@ def backtest_run(symbol, interval, strategy, initial_capital, limit, data, outpu
             raise ValueError("Choose an output path different from the input CSV")
         if not math.isfinite(initial_capital):
             raise ValueError("Initial capital must be finite")
-        backtester = Backtester(BacktestConfig(initial_capital=initial_capital))
+        backtester = Backtester(
+            BacktestConfig(initial_capital=initial_capital, n_trials=n_trials, sr_variance=sr_variance)
+        )
         backtester.strategy = create_strategy(strategy)
         df = _backtest_data(data, symbol, interval, limit)
         result = backtester.run(df)
@@ -479,6 +484,9 @@ def backtest_run(symbol, interval, strategy, initial_capital, limit, data, outpu
         click.echo(f"  Win Rate: {metrics['win_rate']:.2%}")
         click.echo(f"  Total Trades: {metrics['total_trades']}")
         click.echo(f"  Max Drawdown: {metrics['max_drawdown']:.2%}")
+        click.echo(f"  Sharpe Ratio: {metrics['sharpe_ratio']:.4f}")
+        click.echo(f"  Probabilistic Sharpe: {metrics['probabilistic_sharpe_ratio']:.2%}")
+        click.echo(f"  Deflated Sharpe: {metrics['deflated_sharpe_ratio']:.2%}")
 
         if output:
             report = asdict(result)

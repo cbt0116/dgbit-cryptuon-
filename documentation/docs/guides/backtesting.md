@@ -163,6 +163,26 @@ An unexpected pass fails the suite.
 
 ## Understanding Metrics
 
+### Sharpe confidence
+
+The **probabilistic Sharpe ratio** estimates confidence that the per-candle
+Sharpe exceeds zero, accounting for sample length, skewness, and kurtosis.
+The **deflated Sharpe ratio** uses a higher hurdle when several configurations
+were tried. It estimates the maximum Sharpe expected by chance from the trial
+count and the variance of per-candle Sharpe ratios across those trials.
+
+Both values are between zero and one. With one trial (the default), they
+coincide. For more than one trial, supply the observed variance across the
+configurations you tried on the same candle cadence. Use
+`--n-trials` and `--sr-variance` on `dgbit backtest run`, or `n_trials` and
+`sr_variance` in the Python backtest configuration or MCP tool. Reports and
+JSON include both metrics alongside the raw Sharpe. The confidence metrics
+use population moments to match [sigc's reference](https://github.com/esploro-group/sigc/blob/main/crates/sig_runtime/src/rigor.rs).
+
+The model approximates independent observations and independent trials.
+Autocorrelated candle returns and correlated parameter searches can make the
+scores misleading. They do not estimate future returns.
+
 ### Win Rate
 Fraction of closed trades with positive profit after both fees.
 
