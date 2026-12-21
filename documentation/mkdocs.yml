@@ -102,6 +102,7 @@ nav:
     - Live Trading: guides/live-trading.md
     - Custom Strategies: guides/custom-strategies.md
     - Read-only MCP server: guides/mcp.md
+    - Use dgbit and Bybit MCP together: guides/agents-with-bybit-mcp.md
     - Coding Agents: guides/coding-agents.md
     - Troubleshooting: guides/troubleshooting.md
   - API Reference:

@@ -306,6 +306,8 @@ For clients that use `mcpServers`, substitute the executable and cache directory
 The alpha server reads local data and runs cached backtests without exchange
 credentials. See the [MCP guide](https://docs.cryptuon.com/dgbit/guides/mcp/).
 
+[Use dgbit and Bybit MCP together](https://docs.cryptuon.com/dgbit/guides/agents-with-bybit-mcp/) for cached backtests and live market queries in the same client.
+
 ## Project status
 
 What works today, verified by the test suite (`pytest dgbit-api/tests`, offline):

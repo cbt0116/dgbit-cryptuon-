@@ -26,6 +26,8 @@ class BacktestConfig:
     slippage: float = 0.0  # adverse fraction on taker fills
     walk_forward_splits: int = 1
     lookback_window: int | None = None
+    n_trials: int = 1
+    sr_variance: float | None = None
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.initial_capital) or self.initial_capital <= 0:
@@ -36,12 +38,17 @@ class BacktestConfig:
                 continue
             if not 0 <= value < 1:
                 raise ValueError(f"{name} must be in [0, 1)")
-        for name in ("walk_forward_splits", "lookback_window"):
+        for name in ("walk_forward_splits", "lookback_window", "n_trials"):
             value = getattr(self, name)
             if value is None and name == "lookback_window":
                 continue
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
+        if self.sr_variance is None:
+            if self.n_trials > 1:
+                raise ValueError("sr_variance is required when n_trials is greater than one")
+        elif not math.isfinite(self.sr_variance) or self.sr_variance < 0:
+            raise ValueError("sr_variance must be finite and nonnegative")
 
     def fee_rate(self, *, maker: bool) -> float:
         rate = self.maker_fee if maker else self.taker_fee
@@ -319,7 +326,10 @@ class Backtester:
             return sum(minutes) / len(minutes) if minutes else 0.0
 
         return {
-            **equity_metrics(self.config.initial_capital, self.equity_curve),
+            **equity_metrics(
+                self.config.initial_capital, self.equity_curve,
+                n_trials=self.config.n_trials, sr_variance=self.config.sr_variance or 0.0,
+            ),
             "total_trades": count,
             "wins": len(profits),
             "losses": len(losses),
@@ -429,6 +439,9 @@ class Backtester:
             {'metric': 'Max Drawdown', 'value': f"{metrics['max_drawdown']*100:.2f}%"},
             {'metric': 'Total Trades', 'value': str(metrics['total_trades'])},
             {'metric': 'Profit Factor', 'value': f"{metrics['profit_factor']:.2f}"},
+            {'metric': 'Sharpe Ratio', 'value': f"{metrics['sharpe_ratio']:.4f}"},
+            {'metric': 'Probabilistic Sharpe', 'value': f"{metrics['probabilistic_sharpe_ratio']:.2%}"},
+            {'metric': 'Deflated Sharpe', 'value': f"{metrics['deflated_sharpe_ratio']:.2%}"},
         ]
 
         metrics_fig.add_trace(go.Table(

@@ -5,6 +5,9 @@ The server runs over standard input and output. It has no order, download or
 cache-writing tools. It needs no API keys, REST server or service bus. Logs go
 to standard error.
 
+For live market queries alongside a local backtest, see
+[Use dgbit and Bybit MCP together](agents-with-bybit-mcp.md).
+
 ## MCP Registry release
 
 The root `server.json` describes the alpha server for the official MCP

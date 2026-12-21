@@ -15,6 +15,7 @@
 ## Start here
 
 - [Coding agents](https://docs.cryptuon.com/dgbit/guides/coding-agents/): Claude Code / Codex plugin, snippet for other agents, known limits
+- [Use dgbit and Bybit MCP together](https://docs.cryptuon.com/dgbit/guides/agents-with-bybit-mcp/): separate local backtests from live market and read-only account queries.
 - [Strategy skill](https://github.com/cryptuon/dgbit/blob/main/skills/dgbit-strategy/SKILL.md): write and backtest a strategy
 - [Review skill](https://github.com/cryptuon/dgbit/blob/main/skills/dgbit-review/SKILL.md): check a backtest result
 - [README](https://github.com/cryptuon/dgbit/blob/main/README.md): overview and project status
