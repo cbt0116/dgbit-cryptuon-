@@ -96,6 +96,7 @@ class ExchangeConfig:
     testnet: bool = True
     timeout: int = 30
     rate_limit: bool = True
+    demo: bool = False
 
     def validate(self) -> bool:
         """
@@ -104,6 +105,8 @@ class ExchangeConfig:
         Returns:
             True if configuration is valid
         """
+        if self.demo:
+            return not self.testnet and bool(self.api_key and self.api_secret)
         if self.testnet:
             return True  # Testnets don't require credentials
         return bool(self.api_key and self.api_secret)

@@ -26,6 +26,11 @@ cp dgbit-api/.env.example dgbit-api/.env
 | `BYBIT_API_SECRET` | `bybit_api_secret` | `""` |
 | `BYBIT_TESTNET` | `bybit_testnet` | `true` |
 
+The separate `dgbit paper run --demo` mode reads `BYBIT_DEMO` and dedicated
+demo credentials from the process environment. It refuses to start with
+general Bybit credentials or with testnet selected. See the
+[paper trading guide](../guides/paper-trading.md#compare-with-bybit-demo-trading).
+
 !!! note "Match the API and worker addresses"
     Use the same command and event addresses in both processes. The default
     command socket is `dgbit_commands.ipc` and Compose uses `dgbit_cmd.ipc`.

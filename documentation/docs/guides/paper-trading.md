@@ -1,8 +1,8 @@
 # Paper trading
 
 `dgbit paper run` simulates one strategy and symbol locally. It uses public
-Bybit testnet spot data or a CSV. It has no exchange order path and needs
-no API keys. This replaces the old `RealtimeTrader`.
+Bybit testnet spot data or a CSV and needs no API keys. This replaces the
+old `RealtimeTrader`.
 
 ## Replay candles offline
 
@@ -40,6 +40,33 @@ the session. Missing intervals are not backfilled.
 - By default a local NNG publisher listens on `tcp://127.0.0.1:15631`.
   Subscribers see new events only. Use `--no-events` for log-only sessions
   or when another session owns the port.
+
+## Compare with Bybit Demo Trading
+
+The optional `--demo` mode pairs the local simulation with explicitly approved
+spot market orders on [Bybit Demo Trading](https://bybit-exchange.github.io/docs/v5/demo).
+Both use the same confirmed public mainnet candles. Orders go exclusively to
+the separate virtual-funds demo host. The comparison supports long-only spot
+strategies and tracks only the demo base units acquired during the session.
+It refuses CSV replay.
+
+Create credentials in the Bybit **Demo Trading** account and supply them in
+the process environment as `BYBIT_DEMO_API_KEY` and `BYBIT_DEMO_API_SECRET`.
+Set `BYBIT_DEMO=true`. Leave the general Bybit credential variables unset.
+Unset `BYBIT_TESTNET` or set it to `false` for the demo session.
+
+```sh
+dgbit paper run --demo --symbol BTCUSDT --interval 1 --strategy ma_crossover --minutes 60 --no-events --log reports/bybit-demo.jsonl
+```
+
+Confirm each demo order only after checking its symbol, side and quantity.
+Compare the `paper` records with the final `bybit_demo` records for the same
+candle time and paper event type. Use the average price, filled quantity and
+fee breakdown to inspect divergence. Demo market orders are sent after candle
+confirmation, even when the simulator recorded an intrabar exit.
+If a submission is unconfirmed, the session stops and logs its client order
+ID so you can inspect the demo order history. Stopping does not liquidate
+demo holdings. The live demo procedure requires an operator with demo access.
 
 ## Fill assumptions
 

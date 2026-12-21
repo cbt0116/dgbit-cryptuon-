@@ -117,6 +117,8 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             category: Market category (spot, linear, inverse)
         """
         self.config = config or ExchangeConfig(testnet=resolve_testnet())
+        if self.config.demo and not self.config.validate():
+            raise ValueError("Bybit demo requires demo credentials and testnet=False")
         self.category = category
         self._session = None
 
@@ -148,12 +150,18 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
         if self._session is not None:
             return self._session
 
-        logger.info("Bybit adapter environment: {}", "testnet" if self.config.testnet else "mainnet")
-        self._session = HTTP(
+        environment = "demo" if self.config.demo else "testnet" if self.config.testnet else "mainnet"
+        logger.info("Bybit adapter environment: {}", environment)
+        options = {"demo": True, "max_retries": 1} if self.config.demo else {}
+        session = HTTP(
             testnet=self.config.testnet,
             api_key=self.config.api_key,
             api_secret=self.config.api_secret,
+            **options,
         )
+        if self.config.demo and session.endpoint != "https://api-demo.bybit.com":
+            raise RuntimeError("Bybit SDK did not select the demo-only endpoint")
+        self._session = session
 
         return self._session
 
