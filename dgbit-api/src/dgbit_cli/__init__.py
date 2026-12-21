@@ -165,6 +165,44 @@ def data_cmd():
     pass
 
 
+@data_cmd.command(name="import-freqtrade")
+@click.argument("path", type=click.Path(exists=True, path_type=Path))
+@click.option("--timeframe", help="Import only this candle interval, e.g. 1h.")
+@click.option("--cache-dir", type=click.Path(file_okay=False, path_type=Path),
+              default="data/cache", show_default=True)
+def data_import_freqtrade(path, timeframe, cache_dir):
+    """Import a Freqtrade candle file or Bybit download directory."""
+    from dgbit_data.importers.freqtrade import read_freqtrade_candles, save_freqtrade_candles
+    from dgbit_data.models import Interval
+
+    try:
+        selected = Interval(timeframe) if timeframe is not None else None
+    except ValueError as err:
+        raise click.BadParameter("unsupported candle interval", param_hint="--timeframe") from err
+
+    files = sorted([*path.iterdir(), *(path / "futures").glob("*")]) if path.is_dir() else [path]
+    imported = 0
+    for file in files:
+        if not file.is_file():
+            continue
+        try:
+            candles, futures = read_freqtrade_candles(file)
+        except (OSError, ValueError) as err:
+            logger.warning("Skipping {}: {}", file.name, err)
+            continue
+        if selected is not None and candles.interval != selected:
+            continue
+        try:
+            info = save_freqtrade_candles(candles, futures, cache_dir)
+        except (OSError, ValueError) as err:
+            raise click.ClickException(f"Could not save {file.name}: {err}") from err
+        click.echo(f"Imported {candles.count} candles from {file.name} into {info.file_path}")
+        imported += 1
+
+    if not imported:
+        raise click.ClickException("No matching Freqtrade candle files were imported.")
+
+
 @data_cmd.command(name="klines")
 @click.argument("symbol", type=str)
 @click.option("--exchange", "-e", type=click.Choice(["bybit", "binance", "coinbase", "okx"]), default="bybit")
