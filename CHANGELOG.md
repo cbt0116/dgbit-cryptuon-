@@ -7,20 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1]
+
+Alpha release for local backtesting, cached research, and simulated paper
+trading. Use Bybit testnet for exchange verification. End-to-end live execution
+is still being ported to V5 ([#3](https://github.com/cryptuon/dgbit/issues/3))
+and API authentication is in progress ([#4](https://github.com/cryptuon/dgbit/issues/4)).
+Docker registry publishing is tracked in [#10](https://github.com/cryptuon/dgbit/issues/10).
+
+**Token:** none. This project has no token, and none is planned.
+
 ### Added
 - Read-only MCP server for cached backtests (#60)
+- Add the MCP Registry manifest, read-only tool annotations, and the `dgbit mcp` launcher (#101)
+- Export offline Shadowdesk proposals from backtests with `dgbit backtest export-shadowdesk` (#102)
 - Paper trading: simulated confirmed candles with locally logged fills (#67), relayed to a dedicated WebSocket (#68)
 - Job status changes streamed to the dashboard (#55)
 - Runnable examples and a troubleshooting guide (#56); contributing guide (#72)
 - Offline backtest comparison against backtesting.py (#59) and a wavelet-vs-random-entry research study (#70)
-- PyPI package publishing support with `pyproject.toml` at root level
-- Docker and docker-compose configuration for easy deployment
-- Comprehensive MkDocs documentation at `documentation/`
-- GitHub Actions CI/CD workflows for testing, docs, PyPI, and Docker
-- LICENSE file (MIT)
-- MANIFEST.in for package distribution
-- .dockerignore for efficient Docker builds
-- Frontend Dockerfile and nginx configuration
+- Import locally downloaded Freqtrade candles into a Bybit cache (#95)
+- Document using dgbit and Bybit MCP in one client (#97)
+- Report probabilistic and deflated Sharpe for marked backtest equity (#98)
 
 ### Fixed
 - Backtests account for position sizes, fill costs and marked equity (#62), respect short exit levels (#41) and honour per-job settings (#51)
@@ -40,7 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Docker Compose binds the API and dashboard ports to localhost only (#76)
 
-## [0.1.0] - 2026-01-05
+## [0.1.0] - 2026-04-15
+
+The PyPI source distribution matches the packaged files at
+[`5f0dd4b`](https://github.com/cryptuon/dgbit/commit/5f0dd4b84c6e7e96a43ab4c2c3f46f18d3949668).
 
 ### Added
 - Initial release of dgbit trading framework
@@ -52,3 +62,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bybit API integration
 - SQLite persistence for jobs
 - WebSocket support for real-time events
+- PyPI packaging, Docker and Compose configuration, MkDocs documentation, and GitHub Actions workflows.

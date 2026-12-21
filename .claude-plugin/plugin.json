@@ -1,7 +1,7 @@
 {
   "name": "dgbit",
   "displayName": "dgbit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Write dgbit trading strategies, backtest them offline on Bybit candles, and review the results for the backtester's known biases. Backtest-only: the skills never place orders or read exchange keys.",
   "author": {
     "name": "Cryptuon"
