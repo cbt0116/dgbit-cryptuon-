@@ -5,6 +5,15 @@ The server runs over standard input and output. It has no order, download or
 cache-writing tools. It needs no API keys, REST server or service bus. Logs go
 to standard error.
 
+## MCP Registry release
+
+The root `server.json` describes the alpha server for the official MCP
+Registry. Its PyPI runtime launches `dgbit mcp`, which serves the same tools
+as `dgbit-mcp`. Before publishing a registry update, align the manifest's
+server and package versions with the PyPI release. That release must include
+the MCP server and the registry ownership marker in the README. Then run
+`mcp-publisher validate server.json` before publishing the listing.
+
 ## Install
 
 ```sh

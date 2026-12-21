@@ -68,6 +68,15 @@ def cli(ctx, verbose, log_level):
 cli.add_command(paper)
 
 
+@cli.command(name="mcp")
+@click.option("--cache-dir", type=click.Path(file_okay=False), default="data/cache", show_default=True)
+def mcp_cmd(cache_dir):
+    """Serve the read-only MCP tools over stdio."""
+    from dgbit_core.mcp_server import run_server
+
+    run_server(cache_dir)
+
+
 # =============================================================================
 # Service Commands
 # =============================================================================

@@ -52,6 +52,7 @@ async def test_registry_and_read_only_annotations(server):
     for tool in tools:
         assert tool.annotations.read_only_hint
         assert not tool.annotations.destructive_hint
+        assert tool.annotations.idempotent_hint
         assert not tool.annotations.open_world_hint
     names = await call(server, "list_strategies")
     assert {"ma_crossover", "bollinger_bands", "wavelet_reversal", "rsi"} <= names.keys()

@@ -280,6 +280,32 @@ for the message format and delivery limits.
 
 **Coding agents.** This repository is also a Claude Code and Codex plugin with skills for writing strategies, backtesting them and reviewing the results: `claude plugin marketplace add cryptuon/dgbit` then `claude plugin install dgbit@dgbit`. The skills are backtest-only: they never place orders or handle API keys. See [Coding Agents](https://docs.cryptuon.com/dgbit/guides/coding-agents/) and [`llms.txt`](llms.txt).
 
+<!-- mcp-name: io.github.cryptuon/dgbit -->
+
+### Read-only MCP server
+
+Install the MCP extra with `python -m pip install 'dgbit[mcp]'`. Connect Claude Code with the following command.
+
+```sh
+claude mcp add --transport stdio dgbit -- dgbit-mcp --cache-dir /absolute/path/to/cache
+```
+
+For clients that use `mcpServers`, substitute the executable and cache directory paths.
+
+```json
+{
+  "mcpServers": {
+    "dgbit": {
+      "command": "/absolute/path/to/dgbit-mcp",
+      "args": ["--cache-dir", "/absolute/path/to/cache"]
+    }
+  }
+}
+```
+
+The alpha server reads local data and runs cached backtests without exchange
+credentials. See the [MCP guide](https://docs.cryptuon.com/dgbit/guides/mcp/).
+
 ## Project status
 
 What works today, verified by the test suite (`pytest dgbit-api/tests`, offline):
