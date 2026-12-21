@@ -7,22 +7,17 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 keywords = [
-    "trading",
-    "crypto",
     "bybit",
-    "algorithmic-trading",
     "backtesting",
-    "quantitative-finance",
-    "trading-bot",
     "cryptocurrency",
-    "bitcoin",
+    "market-data",
     "trading-strategies",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Financial and Insurance Industry",
     "Intended Audience :: Developers",
-    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Office/Business :: Financial",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3.11",

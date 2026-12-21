@@ -63,7 +63,7 @@ services:
   api:
     image: cryptuon/dgbit-api:latest
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
@@ -101,7 +101,7 @@ services:
   ui:
     profiles: ["full"]
     build: ./dgbit-ui
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
 
   data-service:
     profiles: ["full"]
