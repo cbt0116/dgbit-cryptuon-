@@ -5,8 +5,10 @@ import json
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from dgbit_api.api import paper
+from dgbit_api.core.config import settings
 from dgbit_api.main import app
 
 
@@ -32,6 +34,7 @@ def message(**kwargs):
 
 
 def test_paper_socket_filters_and_closes(monkeypatch):
+    monkeypatch.setattr(settings, "api_access_token", SecretStr("unit-test-token"))
     data = json.loads(message())["data"]
     exit_data = dict(data, exit_type="stop_loss", price=99)
     frames = iter(
@@ -59,7 +62,9 @@ def test_paper_socket_filters_and_closes(monkeypatch):
     socket = factory.return_value
     socket.__enter__.return_value.arecv = receive
     monkeypatch.setattr(paper.pynng, "Sub0", factory)
-    with TestClient(app).websocket_connect("/api/ws/paper") as client:
+    with TestClient(app).websocket_connect(
+        "/api/ws/paper", headers={"Authorization": "Bearer unit-test-token"}
+    ) as client:
         client.send_text("untrusted input")
         opened = client.receive_json()
         closed = client.receive_json()
@@ -72,9 +77,12 @@ def test_paper_socket_filters_and_closes(monkeypatch):
 
 
 def test_quiet_disconnect(monkeypatch):
+    monkeypatch.setattr(settings, "api_access_token", SecretStr("unit-test-token"))
     factory = MagicMock()
     factory.return_value.__enter__.return_value.arecv = asyncio.Event().wait
     monkeypatch.setattr(paper.pynng, "Sub0", factory)
-    with TestClient(app).websocket_connect("/api/ws/paper"):
+    with TestClient(app).websocket_connect(
+        "/api/ws/paper", headers={"Authorization": "Bearer unit-test-token"}
+    ):
         pass
     factory.return_value.__exit__.assert_called_once()

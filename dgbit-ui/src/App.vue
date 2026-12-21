@@ -32,6 +32,27 @@
           ></span>
           <span class="text-sm">{{ connectionStore.connected ? 'Connected' : 'Disconnected' }}</span>
         </div>
+        <form class="mt-3 space-y-2" @submit.prevent="connectWithToken">
+          <label for="api-token" class="block text-xs text-gray-400">API access token</label>
+          <input
+            id="api-token"
+            v-model="token"
+            type="password"
+            autocomplete="off"
+            class="w-full rounded border border-gray-600 bg-gray-900 px-2 py-1 text-sm"
+            required
+          />
+          <button type="submit" class="rounded bg-dgbit-600 px-2 py-1 text-sm">Connect</button>
+          <button
+            v-if="hasToken"
+            type="button"
+            class="ml-2 px-2 py-1 text-sm text-gray-300"
+            @click="clearToken"
+          >Clear token</button>
+          <p v-if="connectionStore.accessDenied" role="alert" class="text-xs text-red-400">
+            Access denied. Check the API token.
+          </p>
+        </form>
       </div>
     </aside>
 
@@ -43,7 +64,7 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import {
   ChartBarIcon,
   CurrencyDollarIcon,
@@ -54,6 +75,22 @@ import {
 import { useConnectionStore } from '@/stores/connection'
 
 const connectionStore = useConnectionStore()
+const token = ref('')
+const hasToken = ref(false)
+
+function connectWithToken() {
+  const value = token.value.trim()
+  token.value = ''
+  if (!value) return
+  hasToken.value = true
+  connectionStore.updateAccess(value)
+}
+
+function clearToken() {
+  token.value = ''
+  hasToken.value = false
+  connectionStore.updateAccess('')
+}
 
 const navItems = [
   { name: 'Dashboard', path: '/', icon: HomeIcon },

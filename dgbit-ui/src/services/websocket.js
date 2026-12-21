@@ -1,3 +1,5 @@
+import { getAccessToken } from '@/services/access-token'
+
 class WebSocketService {
   constructor() {
     this.ws = null
@@ -6,36 +8,52 @@ class WebSocketService {
     this.reconnectDelay = 3000
     this.reconnectTimer = null
     this.listeners = new Map()
+    this.authenticated = false
   }
 
   connect(url = '/api/ws/events') {
+    const token = getAccessToken()
+    if (!token) return
     if (this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) return
 
     clearTimeout(this.reconnectTimer)
     const endpoint = new URL(url, window.location.href)
+    if (endpoint.origin !== window.location.origin) return
     if (endpoint.protocol === 'https:') endpoint.protocol = 'wss:'
     if (endpoint.protocol === 'http:') endpoint.protocol = 'ws:'
-    this.ws = new WebSocket(endpoint.href)
+    const socket = new WebSocket(endpoint.href)
+    this.ws = socket
 
-    this.ws.onopen = () => {
-      console.log('WebSocket connected')
-      this.reconnectAttempts = 0
-      this.emit('connected')
+    socket.onopen = () => {
+      if (this.ws !== socket) return
+      socket.send(JSON.stringify({ type: 'authenticate', token }))
     }
 
-    this.ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (this.ws !== socket) return
       try {
         const data = JSON.parse(event.data)
-        this.emit(data.type, data.payload)
+        if (data.type === 'authenticated') {
+          this.authenticated = true
+          this.reconnectAttempts = 0
+          this.emit('connected')
+        } else if (this.authenticated) {
+          this.emit(data.type, data.payload)
+        }
       } catch (e) {
         console.error('WebSocket message parse error:', e)
       }
     }
 
-    this.ws.onclose = () => {
-      console.log('WebSocket disconnected')
+    socket.onclose = (event) => {
+      if (this.ws !== socket) return
+      this.authenticated = false
       this.emit('disconnected')
-      this.attemptReconnect(url)
+      if (event.code === 1008) {
+        this.emit('access-denied')
+      } else {
+        this.attemptReconnect(url)
+      }
     }
 
     this.ws.onerror = (error) => {
@@ -54,6 +72,8 @@ class WebSocketService {
 
   disconnect() {
     clearTimeout(this.reconnectTimer)
+    this.authenticated = false
+    this.reconnectAttempts = 0
     if (this.ws) {
       this.ws.onclose = null
       this.ws.close()
@@ -62,7 +82,7 @@ class WebSocketService {
   }
 
   send(type, payload = {}) {
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (this.connected) {
       this.ws.send(JSON.stringify({ type, payload }))
     }
   }
@@ -83,7 +103,7 @@ class WebSocketService {
   }
 
   get connected() {
-    return this.ws?.readyState === WebSocket.OPEN
+    return this.authenticated && this.ws?.readyState === WebSocket.OPEN
   }
 }
 

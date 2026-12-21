@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getAccessToken } from '@/services/access-token'
 
 const api = axios.create({
   baseURL: '/api',
@@ -11,6 +12,10 @@ const api = axios.create({
 // Request interceptor
 api.interceptors.request.use(
   (config) => {
+    const token = getAccessToken()
+    if (token && config.url?.startsWith('/execution/')) {
+      config.headers.set('Authorization', `Bearer ${token}`)
+    }
     return config
   },
   (error) => Promise.reject(error)

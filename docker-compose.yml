@@ -17,6 +17,8 @@ services:
     environment:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
+      - API_ACCESS_TOKEN
+      - API_CORS_ORIGINS
       - NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
       - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
       - BYBIT_API_KEY=${BYBIT_API_KEY:-}

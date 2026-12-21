@@ -4,15 +4,20 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr, ValidationError
 
 from dgbit_api import main
 from dgbit_api.api import routes
+from dgbit_api.core.config import Settings
 from dgbit_api.db import connection
 from dgbit_api.db.models import JobType
 from dgbit_api.infra.messaging import NNGClient
 from dgbit_api.services.job_service import JobService
+
+TEST_TOKEN = "local-unit-test-bearer-token"
 
 
 @pytest.fixture
@@ -44,7 +49,24 @@ class TestHealthEndpoint:
             "message": f"{main.app.title} is running",
             "version": main.app.version,
         }
-        assert response.headers["access-control-allow-origin"] == "*"
+        assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+        denied = await client.get("/", headers={"Origin": "https://untrusted.example"})
+        assert "access-control-allow-origin" not in denied.headers
+
+    async def test_cors_allows_dashboard_authorization_preflight(self, client):
+        headers = {
+            "Origin": "http://127.0.0.1:3000",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "Authorization",
+        }
+        response = await client.options("/api/execution/balance", headers=headers)
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == headers["Origin"]
+        response = await client.options(
+            "/api/execution/balance", headers={**headers, "Origin": "https://untrusted.example"}
+        )
+        assert response.status_code == 400
+        assert "access-control-allow-origin" not in response.headers
 
     async def test_health_reports_database_stats(self, client):
         response = await client.get("/api/health")
@@ -156,6 +178,45 @@ class TestStrategyEndpointsOnMainApp:
         strategy_client.list_strategies.assert_called_once_with()
 
 
+@pytest.mark.parametrize("origin", ["*", "https://*.example", "https://example.com/path"])
+def test_cors_configuration_rejects_non_origin_values(origin):
+    with pytest.raises(ValidationError, match="explicit HTTP"):
+        Settings(api_cors_origins=[origin], _env_file=None)
+
+
+@pytest.mark.parametrize(("method", "path"), [
+    ("GET", "/orders"), ("GET", "/orders/order-id"), ("POST", "/orders"),
+    ("DELETE", "/orders/order-id?symbol=BTCUSDT"), ("GET", "/positions"),
+    ("POST", "/positions/close"), ("GET", "/balance"), ("GET", "/ping"),
+])
+def test_execution_requests_require_token_before_initializing_service(monkeypatch, method, path):
+    monkeypatch.setattr(main.settings, "api_access_token", SecretStr(TEST_TOKEN))
+    service = MagicMock()
+    monkeypatch.setattr(routes, "get_execution_client", service)
+    client = TestClient(main.app)
+    for headers in ({}, {"Authorization": "Bearer invalid"}):
+        response = client.request(method, f"/api/execution{path}", headers=headers)
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
+    service.assert_not_called()
+
+
+def test_execution_accepts_valid_token_and_fails_closed_without_one(monkeypatch):
+    service = MagicMock()
+    service.get_balance.return_value = {"success": True, "balance": {}}
+    monkeypatch.setattr(routes, "get_execution_client", lambda: service)
+    client = TestClient(main.app)
+    headers = {"Authorization": f"Bearer {TEST_TOKEN}"}
+    monkeypatch.setattr(main.settings, "api_access_token", SecretStr(""))
+    assert client.get("/api/execution/balance", headers=headers).status_code == 401
+    service.get_balance.assert_not_called()
+    monkeypatch.setattr(main.settings, "api_access_token", SecretStr(TEST_TOKEN))
+    assert client.get("/api/execution/balance", headers=headers).json() == {
+        "success": True, "balance": {},
+    }
+    service.get_balance.assert_called_once_with()
+
+
 @pytest.fixture
 def websocket_client(monkeypatch):
     """Exercise the real app, with an isolated database and no external worker."""
@@ -166,6 +227,7 @@ def websocket_client(monkeypatch):
 
     monkeypatch.setattr(connection, "DATABASE_URL", "sqlite://:memory:")
     monkeypatch.setattr(main, "setup_logging", lambda **kwargs: None)
+    monkeypatch.setattr(main.settings, "api_access_token", SecretStr(TEST_TOKEN))
     messages = asyncio.Queue()
     subscriber = MagicMock()
     subscriber.return_value.__enter__.return_value.arecv = messages.get
@@ -173,8 +235,32 @@ def websocket_client(monkeypatch):
     worker = AsyncMock()
     monkeypatch.setattr(routes, "get_api_client", lambda: worker)
     with TestClient(main.app) as client:
+        client.headers["Authorization"] = f"Bearer {TEST_TOKEN}"
         yield client, worker, messages
     assert not job_events._listeners
+
+
+@pytest.mark.parametrize("endpoint", ["/api/ws/events", "/api/ws/jobs/target", "/api/ws/paper"])
+def test_websocket_rejects_cross_origin_and_invalid_first_message(websocket_client, endpoint):
+    client, _, _ = websocket_client
+    with pytest.raises(WebSocketDisconnect) as closed:
+        with client.websocket_connect(endpoint, headers={"Origin": "https://untrusted.example"}):
+            pytest.fail("untrusted origin received a WebSocket upgrade")
+    assert closed.value.code == 1008
+    del client.headers["Authorization"]
+    with client.websocket_connect(endpoint, headers={"Origin": "http://localhost:3000"}) as stream:
+        stream.send_json({"type": "authenticate", "token": "invalid"})
+        assert stream.receive() == {"type": "websocket.close", "code": 1008, "reason": ""}
+
+
+def test_browser_websocket_authenticates_before_receiving_events(websocket_client):
+    client, _, _ = websocket_client
+    del client.headers["Authorization"]
+    with client.websocket_connect("/api/ws/events", headers={"Origin": "http://localhost:3000"}) as stream:
+        stream.send_json({"type": "authenticate", "token": TEST_TOKEN})
+        assert stream.receive_json() == {"type": "authenticated"}
+        stream.send_text("check")
+        assert stream.receive_json() == {"type": "ping", "received": "check"}
 
 
 @pytest.mark.parametrize("failed", [False, True])

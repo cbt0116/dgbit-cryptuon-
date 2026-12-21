@@ -57,7 +57,7 @@ dgbit is not an "AI trading bot" and makes no return claims. It is the honest la
 | **Backtesting** | In-memory simulation with summary metrics and interactive Plotly reports |
 | **Live execution** *(in progress)* | Bybit V5 adapter for orders, balances and positions; the execution service, reconciliation and risk limits are still being built |
 | **Service bus** | NNG-based IPC messaging between the API, workers and services |
-| **REST API** | FastAPI backend with WebSocket event stream (no authentication yet; run it on localhost only) |
+| **REST API** | FastAPI backend with bearer-token protection for execution and WebSocket routes |
 | **Web Dashboard** | Vue 3 frontend for monitoring and control |
 | **Docker** | Dockerfiles and docker-compose for local deployment |
 
@@ -262,14 +262,20 @@ strategy_registry.register(MyMomentumStrategy)
 
 ### WebSocket Events
 
-Connect before submitting a backtest to follow its status.
+Set `API_ACCESS_TOKEN` in the API process and enter it in the dashboard's API
+access form to connect. If using a browser client directly, send the token as
+the first message and wait for `authenticated` before submitting a backtest.
 
 ```javascript
-const ws = new WebSocket('ws://localhost:8000/api/ws/events');
-ws.onmessage = ({ data }) => {
-  const { type, payload } = JSON.parse(data);
-  if (type.startsWith('job.')) console.log(type, payload.job_id, payload.status);
-};
+function monitorJobs(token) {
+  const ws = new WebSocket('ws://localhost:8000/api/ws/events');
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'authenticate', token }));
+  ws.onmessage = ({ data }) => {
+    const { type, payload } = JSON.parse(data);
+    if (type.startsWith('job.')) console.log(type, payload.job_id, payload.status);
+  };
+  return ws;
+}
 ```
 
 The stream emits `job.created`, `job.started`, `job.completed`, `job.failed` and
@@ -293,7 +299,7 @@ In progress or not yet safe for real funds:
 
 - `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter
 - The execution service supports [per-order quantity and notional limits](documentation/docs/api/rest-api.md#order-limits). Both are disabled by default and do not track portfolio exposure.
-- The REST API has no authentication, and CORS allows any origin
+- Execution routes and WebSocket streams require an operator token. Keep the API on localhost because the remaining REST endpoints are accessible without it. See [API access](documentation/docs/api/rest-api.md#api-access).
 - Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
 
 Stay on Bybit testnet until these are closed. `BYBIT_TESTNET` now defaults to `true` and controls the API worker, direct fetchers and service defaults; explicit constructor arguments or service `--testnet`/`--mainnet` flags override it. Do not configure API keys that can trade real funds. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).

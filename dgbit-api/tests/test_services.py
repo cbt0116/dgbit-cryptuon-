@@ -359,7 +359,9 @@ class TestExecutionLimits:
 
     def test_rest_client_receives_rejection(self, publish, monkeypatch):
         from fastapi.testclient import TestClient
+        from pydantic import SecretStr
 
+        from dgbit_api.core.config import settings
         from dgbit_api.main import app
         from dgbit_services import execution
 
@@ -370,8 +372,10 @@ class TestExecutionLimits:
             return json.dumps(result, allow_nan=False).encode()
 
         monkeypatch.setattr(execution, "request_reply", round_trip)
+        monkeypatch.setattr(settings, "api_access_token", SecretStr("unit-test-token"))
         response = TestClient(app).post(
             "/api/execution/orders", json=self.order(order_type="limit", price=200).payload,
+            headers={"Authorization": "Bearer unit-test-token"},
         )
         assert response.status_code == 200
         assert response.json()["status"] == OrderStatus.REJECTED.value

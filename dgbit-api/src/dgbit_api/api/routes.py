@@ -1,9 +1,10 @@
 import asyncio
 
 from anyio import create_task_group
-from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from dgbit_api.core.access import authorize_websocket, require_api_token, websocket_ready
 from dgbit_api.core.config import settings
 from dgbit_api.core.logging import get_logger
 from dgbit_api.db.models import BacktestPayloadSchema, JobStatus, JobType
@@ -279,21 +280,26 @@ class ClosePositionRequest(BaseModel):
     side: str = "both"
 
 
-@router.get("/execution/orders", tags=["execution"], summary="List orders")
+execution_router = APIRouter(
+    prefix="/execution", tags=["execution"], dependencies=[Depends(require_api_token)]
+)
+
+
+@execution_router.get("/orders", summary="List orders")
 def list_orders(symbol: str | None = None, status: str | None = None) -> dict:
     """Get all orders."""
     client = get_execution_client()
     return client.get_orders(symbol=symbol, status=status)
 
 
-@router.get("/execution/orders/{order_id}", tags=["execution"], summary="Get order")
+@execution_router.get("/orders/{order_id}", summary="Get order")
 def get_order(order_id: str) -> dict:
     """Get order status."""
     client = get_execution_client()
     return client.get_order(order_id)
 
 
-@router.post("/execution/orders", tags=["execution"], summary="Create order")
+@execution_router.post("/orders", summary="Create order")
 def create_order(request: OrderRequest) -> dict:
     """Create a new order."""
     client = get_execution_client()
@@ -306,39 +312,42 @@ def create_order(request: OrderRequest) -> dict:
     )
 
 
-@router.delete("/execution/orders/{order_id}", tags=["execution"], summary="Cancel order")
+@execution_router.delete("/orders/{order_id}", summary="Cancel order")
 def cancel_order(order_id: str, symbol: str) -> dict:
     """Cancel an order."""
     client = get_execution_client()
     return client.cancel_order(order_id, symbol)
 
 
-@router.get("/execution/positions", tags=["execution"], summary="List positions")
+@execution_router.get("/positions", summary="List positions")
 def list_positions(symbol: str = None) -> dict:
     """Get all positions."""
     client = get_execution_client()
     return client.get_positions(symbol=symbol)
 
 
-@router.get("/execution/balance", tags=["execution"], summary="Get balance")
+@execution_router.get("/balance", summary="Get balance")
 def get_balance() -> dict:
     """Get account balance."""
     client = get_execution_client()
     return client.get_balance()
 
 
-@router.post("/execution/positions/close", tags=["execution"], summary="Close position")
+@execution_router.post("/positions/close", summary="Close position")
 def close_position(request: ClosePositionRequest) -> dict:
     """Close a position."""
     client = get_execution_client()
     return client.close_position(request.symbol, request.side)
 
 
-@router.get("/execution/ping", tags=["execution"], summary="Ping execution service")
+@execution_router.get("/ping", summary="Ping execution service")
 def ping_execution() -> dict:
     """Check if execution service is available."""
     client = get_execution_client()
     return client._send("ping", {})
+
+
+router.include_router(execution_router)
 
 
 # =============================================================================
@@ -347,6 +356,8 @@ def ping_execution() -> dict:
 
 async def _stream_jobs(websocket: WebSocket, job_uuid: str | None = None) -> None:
     """Give each connection one writer and a bounded queue of live updates."""
+    if not await authorize_websocket(websocket):
+        return
     outgoing: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=64)
 
     def enqueue(event: Event) -> None:
@@ -360,9 +371,9 @@ async def _stream_jobs(websocket: WebSocket, job_uuid: str | None = None) -> Non
             "payload": event.data,
         })
 
-    # Register before accepting so a POST immediately after the handshake is visible.
+    # Register before signaling readiness so immediately arriving updates are visible.
     with subscribe(enqueue):
-        await websocket.accept()
+        await websocket_ready(websocket)
         if job_uuid is not None:
             await websocket.send_json({
                 "type": "subscribed", "job_uuid": job_uuid, "message": "Subscribed to job updates",

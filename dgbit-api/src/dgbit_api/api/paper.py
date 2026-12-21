@@ -7,6 +7,8 @@ import pynng
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
+from dgbit_api.core.access import authorize_websocket, websocket_ready
+
 router = APIRouter()
 PAPER_ADDRESS = "tcp://127.0.0.1:15631"
 
@@ -47,10 +49,12 @@ async def _forward(socket: pynng.Sub0, websocket: WebSocket) -> None:
 @router.websocket("/ws/paper")
 async def paper_events(websocket: WebSocket) -> None:
     """Subscribe until the client disconnects, including during quiet periods."""
+    if not await authorize_websocket(websocket):
+        return
     with pynng.Sub0(
         dial=PAPER_ADDRESS, block_on_dial=False, topics=b"", recv_max_size=16384
     ) as socket:
-        await websocket.accept()
+        await websocket_ready(websocket)
         async with asyncio.TaskGroup() as group:
             relay = group.create_task(_forward(socket, websocket))
             try:

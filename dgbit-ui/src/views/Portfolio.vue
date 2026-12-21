@@ -37,10 +37,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useTradingStore } from '@/stores/trading'
+import { useConnectionStore } from '@/stores/connection'
 
 const tradingStore = useTradingStore()
+const connectionStore = useConnectionStore()
 const balance = computed(() => tradingStore.balance)
 const positions = computed(() => tradingStore.positions)
 const totalBalance = computed(() => tradingStore.totalBalance)
@@ -51,8 +53,9 @@ function formatNumber(num, d=2) {
   return new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).format(num)
 }
 
-onMounted(() => {
+watch(() => connectionStore.connected, (connected) => {
+  if (!connected) return
   tradingStore.fetchBalance()
   tradingStore.fetchPositions()
-})
+}, { immediate: true })
 </script>

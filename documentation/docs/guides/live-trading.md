@@ -6,7 +6,7 @@ This guide covers deploying dgbit for live trading on Bybit.
     Live trading involves real financial risk. Always start with testnet, use proper risk management, and never risk more than you can afford to lose.
 
 !!! note "Status: in progress"
-    The Bybit V5 adapter (`dgbit_data.adapters.bybit`) covers orders, balances and positions, but the execution service (`dgbit_services/execution.py`) still uses the pre-V5 pybit API. Its [per-order limits](../api/rest-api.md#order-limits) are disabled by default. The REST API has no authentication. Treat live trading as experimental and stay on testnet. See the [project status](https://github.com/cryptuon/dgbit#project-status).
+    The Bybit V5 adapter (`dgbit_data.adapters.bybit`) covers orders, balances and positions, but the execution service (`dgbit_services/execution.py`) still uses the pre-V5 pybit API. Its [per-order limits](../api/rest-api.md#order-limits) are disabled by default. Execution routes require an [operator token](../api/rest-api.md#api-access). Treat live trading as experimental and stay on testnet. See the [project status](https://github.com/cryptuon/dgbit#project-status).
 
 ## Prerequisites
 
@@ -61,8 +61,8 @@ and all fills are local.
 With the [paper CLI](https://github.com/cryptuon/dgbit/pull/67) and API
 running on the same host, connect to `ws://127.0.0.1:8000/api/ws/paper`.
 The API subscribes to the paper publisher at `tcp://127.0.0.1:15631` for
-the lifetime of the WebSocket. Keep the API on localhost. This endpoint
-has no authentication. No keys are required.
+the lifetime of the WebSocket. Keep the API on localhost and authenticate
+with the [API operator token](../api/websocket.md#authentication).
 
 Each message contains `event_type` (`trade.entered` or `trade.exited`),
 `source` (`paper`), the UTC candle `timestamp` and `data` with the symbol,

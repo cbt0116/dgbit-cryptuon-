@@ -8,6 +8,29 @@ Complete reference for dgbit's REST API endpoints.
 http://localhost:8000/api
 ```
 
+## API access
+
+Set a random operator token in `API_ACCESS_TOKEN` before starting the API.
+Compose passes this variable to the API container and binds the exposed port
+to `127.0.0.1` by default. The token is separate from Bybit credentials.
+
+All `/api/execution/*` requests require an `Authorization: Bearer <token>`
+header. A missing or incorrect token returns HTTP 401. If the server token
+is unset, execution and WebSocket access are disabled. Market data, health,
+backtest and job REST routes remain available locally.
+
+```sh
+curl -H "Authorization: Bearer $API_ACCESS_TOKEN" http://127.0.0.1:8000/api/execution/balance
+```
+
+The dashboard accepts the token in its API access form and keeps it in memory
+until cleared or the tab reloads. Browser origins default to
+`http://localhost:3000` and `http://127.0.0.1:3000`. To override them, set
+`API_CORS_ORIGINS` to a JSON array of exact origins, for example
+`["https://dashboard.example.org"]`. Configure HTTPS for remote deployments
+and protect the other REST routes at your network or proxy boundary.
+See the [WebSocket authentication flow](websocket.md#authentication).
+
 ## Endpoints
 
 ### System

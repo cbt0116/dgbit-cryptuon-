@@ -1,7 +1,7 @@
 # WebSocket reference
 
 Connect to the API before submitting a backtest. The API sends a JSON message
-whenever it receives a new job status. No subscription command is required.
+whenever it receives a new job status after authentication.
 
 | Endpoint | Messages |
 | --- | --- |
@@ -11,6 +11,20 @@ whenever it receives a new job status. No subscription command is required.
 Use the `job_id` returned by `POST /api/backtests` as the UUID. The POST waits for
 the worker reply, so the job may already be complete when you receive the ID.
 Fetch `GET /api/jobs/{job_uuid}` to check the current state, results and errors.
+
+## Authentication
+
+Every WebSocket route, including `/api/ws/paper`, requires the operator token
+configured as `API_ACCESS_TOKEN`. Native clients may provide
+`Authorization: Bearer <token>` in the upgrade request. Browser clients send
+`{"type":"authenticate","token":"<token>"}` as their first message within
+five seconds. The server responds with `{"type":"authenticated"}` once the
+subscription is active. Separately, the per-job stream sends its
+`subscribed` confirmation.
+
+Browser origins must be in `API_CORS_ORIGINS`. Missing or invalid
+authentication closes the connection without attaching it to the event
+stream. Keep tokens out of URLs and use `wss` when connecting remotely.
 
 ## Message format
 
@@ -48,12 +62,17 @@ the dashboard or another terminal.
 ```python
 import asyncio
 import json
+import os
 
 import websockets
 
 
 async def monitor_jobs():
-    async with websockets.connect("ws://localhost:8000/api/ws/events") as ws:
+    token = os.environ["API_ACCESS_TOKEN"]
+    async with websockets.connect(
+        "ws://localhost:8000/api/ws/events",
+        additional_headers={"Authorization": f"Bearer {token}"},
+    ) as ws:
         async for message in ws:
             event = json.loads(message)
             if event["type"].startswith("job."):
@@ -80,5 +99,5 @@ These control messages are separate from job updates.
   `GET /api/jobs/{job_uuid}` to refresh state. There is no replay.
 - The dashboard uses the same host as the page and switches to `wss` over
   HTTPS. Vite and nginx forward the `/api/ws/` path to the API.
-- Job filtering does not provide authorization. Keep this unauthenticated API
-  on a trusted local network.
+- The token is shared by operators. The job UUID filter selects events and
+  provides no per-user isolation.
