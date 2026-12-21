@@ -284,6 +284,8 @@ for the message format and delivery limits.
 
 ## Project status
 
+dgbit is alpha research software.
+
 What works today, verified by the test suite (`pytest dgbit-api/tests`, offline):
 
 - Backtester, built-in strategies and the strategy registry
