@@ -1,7 +1,7 @@
 [project]
 name = "dgbit"
 version = "0.1.0"
-description = "Alpha Python framework for backtesting crypto strategies on Bybit V5 market data, with REST and WebSocket APIs."
+description = "Python framework to backtest crypto trading strategies on Bybit data and run them via a REST and WebSocket API."
 authors = [{name = "Cryptuon Research", email = "contact@cryptuon.com"}]
 readme = "README.md"
 license = "MIT"

@@ -280,6 +280,8 @@ for the message format and delivery limits.
 
 **Coding agents.** This repository is also a Claude Code and Codex plugin with skills for writing strategies, backtesting them and reviewing the results: `claude plugin marketplace add cryptuon/dgbit` then `claude plugin install dgbit@dgbit`. The skills are backtest-only: they never place orders or handle API keys. See [Coding Agents](https://docs.cryptuon.com/dgbit/guides/coding-agents/) and [`llms.txt`](llms.txt).
 
+[Use dgbit and Bybit MCP together](https://docs.cryptuon.com/dgbit/guides/agents-with-bybit-mcp/) for cached backtests and live market queries in the same client.
+
 ## Project status
 
 What works today, verified by the test suite (`pytest dgbit-api/tests`, offline):

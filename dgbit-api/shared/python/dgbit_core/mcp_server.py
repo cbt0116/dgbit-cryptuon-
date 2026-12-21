@@ -69,6 +69,8 @@ def create_server(cache_dir: str = "data/cache") -> "MCPServer":
         end: AwareDatetime,
         initial_capital: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 10000,
         fee: Annotated[float, Field(ge=0, lt=1, allow_inf_nan=False)] = 0.001,
+        n_trials: Annotated[int, Field(ge=1, description="Number of configurations tried")] = 1,
+        sr_variance: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None,
     ) -> dict[str, Any]:
         """Replay cached Bybit candles between inclusive, timezone-aware candle opens."""
         selected = resolve(strategy)
@@ -80,6 +82,13 @@ def create_server(cache_dir: str = "data/cache") -> "MCPServer":
             ) from exc
         if end <= start:
             raise ToolError("end must be later than start.")
+        try:
+            config = BacktestConfig(
+                train_split=0, initial_capital=initial_capital, transaction_fee=fee,
+                n_trials=n_trials, sr_variance=sr_variance,
+            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         symbol = symbol.upper()
         data = cache.get(symbol, Exchange.BYBIT, code, start, end, limit=MAX_CANDLES + 1)
         if data is not None and data.count > MAX_CANDLES:
@@ -94,9 +103,7 @@ def create_server(cache_dir: str = "data/cache") -> "MCPServer":
         if not pd.DatetimeIndex(frame.timestamp).equals(expected):
             raise ToolError(BACKFILL_HINT)
 
-        engine = Backtester(
-            BacktestConfig(train_split=0, initial_capital=initial_capital, transaction_fee=fee)
-        )
+        engine = Backtester(config)
         engine.strategy = selected
         result = engine.run(frame.assign(symbol=symbol))
         exits = [t for t in result.trades if t.action == "exit"]
