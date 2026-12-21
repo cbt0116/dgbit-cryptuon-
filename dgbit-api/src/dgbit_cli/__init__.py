@@ -165,6 +165,38 @@ def data_cmd():
     pass
 
 
+@data_cmd.command(name="backfill-archive")
+@click.option("--symbol", required=True, help="Bybit linear futures symbol.")
+@click.option("--start", required=True, type=click.DateTime(formats=["%Y-%m-%d"]))
+@click.option("--end", required=True, type=click.DateTime(formats=["%Y-%m-%d"]))
+@click.option("--interval", default="1", show_default=True, help="Candle interval (up to one day).")
+@click.option("--cache-dir", type=click.Path(file_okay=False, path_type=Path),
+              default="data/cache", show_default=True)
+def data_backfill_archive(symbol, start, end, interval, cache_dir):
+    """Backfill a range of UTC days from Bybit public linear futures trades."""
+    from datetime import timedelta
+
+    from dgbit_data.archive import backfill_archive_day
+    from dgbit_data.models import Interval
+
+    try:
+        candle_interval = Interval(interval)
+        if candle_interval in (Interval.W1, Interval.MN):
+            raise ValueError("interval must be one day or shorter")
+        day, last_day = start.date(), end.date()
+        if day > last_day:
+            raise ValueError("start must be on or before end")
+        symbol = symbol.upper()
+        while day <= last_day:
+            count = backfill_archive_day(symbol, day, candle_interval, cache_dir)
+            click.echo(f"{day}: cached {count} {candle_interval.value} candles for {symbol}")
+            if day == last_day:
+                break
+            day += timedelta(days=1)
+    except (OSError, ValueError) as err:
+        raise click.ClickException(str(err)) from err
+
+
 @data_cmd.command(name="klines")
 @click.argument("symbol", type=str)
 @click.option("--exchange", "-e", type=click.Choice(["bybit", "binance", "coinbase", "okx"]), default="bybit")
