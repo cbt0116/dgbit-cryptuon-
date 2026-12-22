@@ -31,7 +31,7 @@ FROM python:3.11-slim AS production
 
 LABEL maintainer="Dipankar Sarkar <me@dipankar.name>"
 LABEL description="dgbit - Algorithmic Trading Framework for Bybit"
-LABEL version="0.1.0"
+LABEL version="0.1.1"
 
 # Create non-root user for security
 RUN groupadd -r dgbit && useradd -r -g dgbit dgbit
