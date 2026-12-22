@@ -163,6 +163,26 @@ An unexpected pass fails the suite.
 
 ## Understanding Metrics
 
+### Sharpe confidence
+
+The **probabilistic Sharpe ratio** estimates confidence that the per-candle
+Sharpe exceeds zero, accounting for sample length, skewness, and kurtosis.
+The **deflated Sharpe ratio** uses a higher hurdle when several configurations
+were tried. It estimates the maximum Sharpe expected by chance from the trial
+count and the variance of per-candle Sharpe ratios across those trials.
+
+Both values are between zero and one. With one trial (the default), they
+coincide. For more than one trial, supply the observed variance across the
+configurations you tried on the same candle cadence. Use
+`--n-trials` and `--sr-variance` on `dgbit backtest run`, or `n_trials` and
+`sr_variance` in the Python backtest configuration or MCP tool. Reports and
+JSON include both metrics alongside the raw Sharpe. The confidence metrics
+use population moments to match [sigc's reference](https://github.com/esploro-group/sigc/blob/main/crates/sig_runtime/src/rigor.rs).
+
+The model approximates independent observations and independent trials.
+Autocorrelated candle returns and correlated parameter searches can make the
+scores misleading. They do not estimate future returns.
+
 ### Win Rate
 Fraction of closed trades with positive profit after both fees.
 
@@ -405,6 +425,29 @@ Keep records of:
 - Data ranges used
 - Performance metrics
 - Observations and insights
+
+## Replay entry proposals in shadowdesk
+
+`dgbit backtest export-shadowdesk` reads local Bybit candles and writes JSONL
+that [shadowdesk](https://github.com/esploro-group/shadowdesk)'s recorded agent
+can replay. Provide the quantity in base units and choose a warmup long enough
+for your strategy's indicators.
+
+```sh
+dgbit backtest export-shadowdesk --pair BTC/USDT --interval 1h --strategy ma_crossover --warmup 20 --quantity 0.01 --output proposals.jsonl
+```
+
+The exporter evaluates the strategy using closed candles and timestamps each
+entry proposal at the next candle's open. It records strategy parameters and
+signal strength. Shadowdesk independently applies its mandate and logs accept
+or reject reasons. The export contains entry proposals and does not model
+positions, enforce risk limits, or include backtester exits.
+
+With shadowdesk installed separately, run
+`python examples/05_shadowdesk_proposals.py` for an offline simulation on
+synthetic candles. It writes the proposals, runs the real gate against a sample
+mandate and prints accepted and rejected decisions. The example uses no
+exchange credentials or connections.
 
 ## Next Steps
 

@@ -243,6 +243,24 @@ How data moves through the dgbit system.
 
 Cache behaviour is configured in `dgbit_data.cache` and surfaced through the `use_cache` flag on `/api/data/klines`. TTLs and eviction policy are not currently exposed via configuration; consult the cache module for the active defaults.
 
+### Importing Freqtrade downloads
+
+Import a Bybit directory from `freqtrade download-data` or pass one candle file.
+The import runs locally and accepts Feather, Parquet, JSON and gzip-compressed JSON.
+
+```sh
+dgbit data import-freqtrade user_data/data/bybit --timeframe 1h --cache-dir data/cache
+```
+
+The optional timeframe filter accepts supported dgbit intervals. Spot
+`BTC_USDT-1h.feather` becomes `BTCUSDT` in the selected cache. Quote-settled
+futures such as `futures/BTC_USDT_USDT-1h-futures.feather` use the same symbol
+in the cache's `futures/` subdirectory so the spot and futures candles stay
+separate. Imported candle timestamps use UTC and turnover defaults to zero
+because Freqtrade OHLCV files omit it. The importer warns when it skips unknown
+or invalid files. Reimporting a timestamp replaces that candle through the
+cache's normal merge behavior.
+
 ## Error Propagation
 
 ```

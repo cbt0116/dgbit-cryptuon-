@@ -1,97 +1,225 @@
 <p align="center">
-  <h1 align="center">dgbit</h1>
-  <p align="center">
-    <strong>Backtest-to-Live Algorithmic Trading Framework for Bybit</strong>
-  </p>
-  <p align="center">
-    Build, backtest, and execute crypto strategies — human-run, scheduled, or agent-operated
-  </p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+    <img src=".github/assets/banner-light.svg" alt="dgbit: backtest crypto trading strategies on Bybit data and run them via a REST and WebSocket API" width="100%">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/dgbit/"><img src="https://img.shields.io/pypi/v/dgbit?color=blue&label=PyPI" alt="PyPI version"></a>
-  <a href="https://pypi.org/project/dgbit/"><img src="https://img.shields.io/pypi/pyversions/dgbit" alt="Python versions"></a>
-  <a href="https://github.com/cryptuon/dgbit/actions"><img src="https://img.shields.io/github/actions/workflow/status/cryptuon/dgbit/test.yml?label=Tests" alt="Tests"></a>
-  <a href="https://docs.cryptuon.com/dgbit"><img src="https://img.shields.io/badge/docs-mkdocs-blue" alt="Documentation"></a>
-  <a href="https://github.com/cryptuon/dgbit/blob/main/LICENSE"><img src="https://img.shields.io/github/license/cryptuon/dgbit" alt="License"></a>
+  <a href="https://github.com/cryptuon/dgbit/actions/workflows/test.yml"><img src="https://github.com/cryptuon/dgbit/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/status-alpha-orange" alt="Status: alpha">
+  <img src="https://img.shields.io/badge/token-none-lightgrey" alt="Token: none">
+  <a href="https://github.com/cryptuon/dgbit/issues?q=is%3Aopen+label%3A%22good+first+issue%22"><img src="https://img.shields.io/github/issues/cryptuon/dgbit/good%20first%20issue?label=good%20first%20issues" alt="Good first issues"></a>
+  <a href="https://github.com/cryptuon/dgbit/discussions"><img src="https://img.shields.io/github/discussions/cryptuon/dgbit" alt="Discussions"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="Python 3.11+">
 </p>
 
 <p align="center">
-  <a href="https://docs.cryptuon.com/dgbit">Documentation</a> |
-  <a href="https://docs.cryptuon.com/dgbit/getting-started/quickstart/">Quick Start</a> |
-  <a href="https://docs.cryptuon.com/dgbit/guides/strategies/">Strategy Guide</a> |
-  <a href="https://github.com/cryptuon/dgbit/issues">Issues</a>
+  <a href="https://docs.cryptuon.com/dgbit/">Docs</a> ·
+  <a href="https://dgbit.cryptuon.com/">Website</a> ·
+  <a href="https://github.com/orgs/cryptuon/projects/1">Roadmap board</a> ·
+  <a href="https://github.com/cryptuon/dgbit/discussions">Discussions</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="https://github.com/cryptuon/talent">Talent hub</a>
 </p>
-
-**[🌐 Site](https://dgbit.cryptuon.com/) · [📚 Docs](https://docs.cryptuon.com/dgbit/) · [📦 PyPI package](https://pypi.org/project/dgbit/) · [🔬 Cryptuon Research](https://github.com/cryptuon)**
-
----
 
 ## What dgbit is
 
-**dgbit** is a Python framework to backtest crypto trading strategies on Bybit data and run them via a REST and WebSocket API. It is a Python package and a small multi-service stack (FastAPI, an NNG service bus, and a Vue 3 dashboard) that lets you research a strategy against historical data, run it in simulation, and work towards executing it live through the same interface.
+**dgbit** is a Python framework to backtest crypto trading strategies on Bybit data and run them via a REST and WebSocket API. You write a strategy against one base class, backtest it on historical candles, replay or stream it in a simulated paper session, and drive the whole thing from a FastAPI service, a Vue 3 dashboard, a CLI, or a coding agent. It is for quantitative tinkerers and developers who want a small, readable stack they can run on their own machine; live order execution exists but is gated behind testnet defaults and is not yet safe for real funds.
 
-Use it to:
+As more trading systems are operated programmatically, increasingly by agents, the useful layer is an honest one: typed strategies, reproducible backtests and an event stream a human, a cron job or an agent can drive. dgbit makes no return claims.
 
-- **Backtest strategies** on historical Bybit OHLCV before risking real capital
-- **Place orders** on Bybit (testnet first) through a V5 adapter; the end-to-end live execution service is still being ported to the V5 API (see [Project status](#project-status))
-- **Build custom strategies** on a pluggable base class — no config DSL to learn
-- **Monitor and drive** the system over a REST API, a WebSocket event stream, and a Vue 3 dashboard
-- **Deploy anywhere** with `pip install` or `docker-compose`
+<p align="center"><img src=".github/assets/terminal.svg" alt="Terminal session: an offline dgbit backtest on the bundled BTCUSDT sample, then the JSON metrics" width="860"></p>
 
-Whether you're a quantitative trader developing new strategies, a developer building trading automation, or a team wiring an autonomous agent to a venue, dgbit gives you the building blocks: backtester, strategy interface, exchange adapters, and event bus.
+## Status
 
-### Why this matters in 2026
+Alpha (December 2026). What works is verified by the offline test suite (`pytest dgbit-api/tests`).
 
-Trading infrastructure is moving from hand-run scripts toward systems that are **operated programmatically — increasingly by agents**. dgbit provides a strategy interface, a REST surface for scheduling backtests and placing orders, and a real-time event stream (`job.*`, `trade.*`, `signal.generated`).
+| | |
+|---|---|
+| **Works** | Backtester and Plotly reports; built-in strategies and the strategy registry; Bybit V5 market data (klines, tickers, instruments) through pybit 5.x; Bybit V5 order, balance and position calls in `dgbit_data.adapters.bybit` (tested against mocked pybit, not a live account); paper sessions (`dgbit paper run`) with simulated fills; FastAPI job API, operator-token protection for execution routes and WebSocket streams, and the NNG service bus primitives |
+| **In progress** | `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter; [per-order quantity and notional limits](documentation/docs/api/rest-api.md#order-limits) exist but are off by default and do not track portfolio exposure; the remaining REST routes are accessible without a token, so keep the API on localhost; Binance, OKX and Coinbase adapters (via ccxt) are lightly tested |
+| **Planned** | Backtest/live parity with real exchanges, reconciliation and risk limits; see [ROADMAP.md](ROADMAP.md) |
 
-An [offline replay](dgbit-api/tests/test_execution_parity.py) compares entry and exit fills and fees for a fixed breakout strategy in the backtester and simulated adapter. Parity with live exchanges remains a [roadmap goal](ROADMAP.md). See the [replay assumptions](documentation/docs/guides/backtesting.md#simulated-execution-replay).
+Stay on Bybit testnet until the in-progress items are closed. `BYBIT_TESTNET` defaults to `true` and controls the API worker, direct fetchers and service defaults; explicit constructor arguments or service `--testnet`/`--mainnet` flags override it. Do not configure API keys that can trade real funds.
 
-dgbit is not an "AI trading bot" and makes no return claims. It is the honest layer underneath one: a framework whose API, WebSocket events, and plugin strategy model make it straightforward to put a human, a cron job, or an agent in the driver's seat — with Bybit as the primary venue. See [ROADMAP.md](ROADMAP.md) for where this is going and the cheapest path to running it in production.
+**Token:** none. This project has no token, and none is planned.
 
-## Key Features
+## How it works
 
-| Feature | Description |
-|---------|-------------|
-| **Multi-Strategy Support** | Wavelet reversal, MA crossover, RSI, Bollinger Bands, and custom strategies |
-| **Backtesting** | In-memory simulation with summary metrics and interactive Plotly reports |
-| **Live execution** *(in progress)* | Bybit V5 adapter for orders, balances and positions; the execution service, reconciliation and risk limits are still being built |
-| **Service bus** | NNG-based IPC messaging between the API, workers and services |
-| **REST API** | FastAPI backend with bearer-token protection for execution and WebSocket routes |
-| **Web Dashboard** | Vue 3 frontend for monitoring and control |
-| **Docker** | Dockerfiles and docker-compose for local deployment |
+```mermaid
+flowchart LR
+    subgraph data["Data (dgbit_data)"]
+        bybit["Bybit V5 API"] --> adapters["adapters/bybit.py - (binance, okx, coinbase via ccxt)"]
+        csv["Local OHLCV CSV"]
+        freq["importers/freqtrade.py - Freqtrade candle import"]
+        adapters --> cache["cache.py - Parquet cache"]
+        freq --> cache
+    end
 
-## Quick Start
+    subgraph core["Trading core (dgbit_core)"]
+        strategy["trading/strategy.py - BaseStrategy + registry"]
+        backtester["backtesting/backtester.py - metrics + Plotly report"]
+        paper["trading/paper.py - PaperTrader (simulated fills)"]
+    end
 
-### Installation
+    cache --> backtester
+    csv --> backtester
+    strategy --> backtester
+    strategy --> paper
+    adapters -- "confirmed testnet candles" --> paper
+    csv -- "replay" --> paper
 
-```bash
-# Install from PyPI
-pip install dgbit
+    subgraph api["API (dgbit_api)"]
+        fastapi["main.py + api/routes.py - REST /api/*"]
+        worker["workers/backtest_runner.py"]
+        ws["WebSocket - /ws/events, /ws/jobs, /ws/paper"]
+    end
 
-# Or build the images locally (no prebuilt image is published yet)
-docker compose build
+    fastapi -- "schedule job" --> worker --> backtester
+    worker -- "job.* events" --> ws
+    paper -- "trade.* events (NNG)" --> ws
+
+    bus["dgbit_services - NNG service bus"]
+    exec["dgbit_services/execution.py - order execution (gated, testnet default)"]
+    fastapi --> bus --> exec -.-> bybit
+
+    ui["dgbit-ui - Vue 3 dashboard"] --> fastapi
+    cli["dgbit CLI - dgbit_cli"] --> backtester
+    cli --> paper
+    mcp["dgbit-mcp - read-only MCP server"] --> cache
+
+    style exec stroke-dasharray: 5 5
 ```
 
-### Run Your First Backtest
+Data flows from Bybit (or local CSV files) into a strategy, which is either backtested or run in a paper session. The API schedules backtests on a worker and streams `job.*` and paper `trade.*` events over WebSockets. Real order execution sits behind the service bus, defaults to testnet and is still being ported to the V5 API (dashed).
 
-For an offline Python walkthrough, start with the [runnable examples](examples/README.md).
-The first script reads the bundled BTCUSDT candles and writes interactive charts to `reports/`.
+## Features
 
-From a source checkout with dgbit installed, run the sample offline:
+| Feature | Status | Link |
+|---|---|---|
+| Backtester with summary metrics, probabilistic/deflated Sharpe and Plotly reports | ✅ | [Backtesting guide](https://docs.cryptuon.com/dgbit/guides/backtesting/) |
+| Built-in strategies: Wavelet Reversal, MA Crossover, RSI, Bollinger Bands | ✅ | [Strategies](#built-in-strategies) |
+| Custom strategies on `BaseStrategy` + registry | ✅ | [Custom strategies](https://docs.cryptuon.com/dgbit/guides/strategies/) |
+| Bybit V5 market data with Parquet cache; Freqtrade candle import | ✅ | [`dgbit_data`](dgbit-api/src/dgbit_data/) |
+| Paper sessions on testnet candles or CSV replay (simulated fills only) | ✅ | [Paper trading](documentation/docs/guides/paper-trading.md) |
+| REST API, job WebSocket and paper WebSocket | ✅ | [REST API](https://docs.cryptuon.com/dgbit/api/rest-api/) |
+| Claude Code / Codex plugin and read-only `dgbit-mcp` server | ✅ | [Coding agents](documentation/docs/guides/coding-agents.md) |
+| Vue 3 dashboard | 🚧 (no UI tests yet) | [`dgbit-ui/`](dgbit-ui/) |
+| Live execution service on Bybit V5 | 🚧 | [Live trading](documentation/docs/guides/live-trading.md) |
+| Reconciliation and portfolio risk limits | 📋 | [ROADMAP.md](ROADMAP.md) |
+
+## Quick start
+
+Prerequisites: Python 3.11, 3.12 or 3.13 (CI tests all three) and git. Docker is optional.
+
+Install from source. The PyPI package [`dgbit` 0.1.0](https://pypi.org/project/dgbit/) was published in April 2026 and predates the testnet-by-default, CLI and paper-trading changes, so use a checkout until a newer release ships.
 
 ```bash
+git clone https://github.com/cryptuon/dgbit.git
+cd dgbit
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+
+# Offline backtest on the bundled sample (no keys, no network)
 cd dgbit-api
 dgbit backtest run --data tests/data/ma.csv --strategy ma_crossover --output out.json
+cd ..
+
+# Offline paper session replaying the same candles (simulated fills only)
+dgbit paper run --symbol BTCUSDT --strategy ma_crossover \
+  --replay dgbit-api/tests/data/ma.csv --no-events --log reports/replay.jsonl
+
+# Runnable Python examples (offline)
+python examples/01_backtest_from_csv.py
 ```
 
-Use a single-symbol CSV with `timestamp,open,high,low,close,volume` and ISO 8601
-timestamps (naive times are treated as UTC). Set `--symbol` to label the trades.
-Omit `--data` to fetch Bybit testnet candles with `--interval` and `--limit`.
-The JSON report includes metrics, trades, the equity curve and configuration.
-An infinite profit factor is written as `null`.
+Use a single-symbol CSV with `timestamp,open,high,low,close,volume` and ISO 8601 timestamps (naive times are treated as UTC). Set `--symbol` to label the trades. Omit `--data` to fetch Bybit testnet candles with `--interval` and `--limit`. The JSON report includes metrics, trades, the equity curve and configuration; an infinite profit factor is written as `null`. See [`examples/`](examples/README.md) for all four scripts.
 
-Or use the Python API:
+Start the API on localhost. Set `API_ACCESS_TOKEN` to enable authenticated execution and WebSocket access. See [API access](documentation/docs/api/rest-api.md#api-access).
+
+```bash
+dgbit-api --host 127.0.0.1 --port 8000
+```
+
+Run what CI runs ([`test.yml`](.github/workflows/test.yml)):
+
+```bash
+ruff check .
+cd dgbit-api && pytest tests/ -v --tb=short --disable-socket --allow-unix-socket
+```
+
+<details>
+<summary>Docker</summary>
+
+No prebuilt image is published yet; build locally. Compose binds the API and dashboard to localhost.
+
+```bash
+cp dgbit-api/.env.example dgbit-api/.env   # keep BYBIT_TESTNET=true
+docker compose up -d
+docker compose logs -f api
+```
+
+</details>
+
+## Project layout
+
+```
+dgbit/
+├── dgbit-api/
+│   ├── shared/python/dgbit_core/   # trading core: strategies, backtester, paper trader, MCP server
+│   ├── src/dgbit_data/             # exchange adapters (Bybit V5 primary), Parquet cache, importers
+│   ├── src/dgbit_services/         # NNG service bus: events, jobs, strategy, execution
+│   ├── src/dgbit_api/              # FastAPI app, routes, WebSockets, ORM models, backtest worker
+│   ├── src/dgbit_cli/              # the `dgbit` CLI (backtest, paper, ...)
+│   └── tests/                      # offline pytest suite
+├── dgbit-ui/                       # Vue 3 + Vite dashboard
+├── examples/                       # runnable offline examples + sample candles
+├── research/wavelet_edge/          # wavelet strategy study
+├── skills/, commands/, .claude-plugin/   # Claude Code / Codex plugin
+├── documentation/                  # MkDocs site (docs.cryptuon.com/dgbit)
+└── docs/                           # internal design notes
+```
+
+## Contributing
+
+dgbit is small enough to read in an afternoon, and there is real work for every level.
+
+- Start with an issue labelled [`good first issue`](https://github.com/cryptuon/dgbit/issues?q=is%3Aopen+label%3A%22good+first+issue%22), or one labelled [`agent-ready`](https://github.com/cryptuon/dgbit/issues?q=is%3Aopen+label%3Aagent-ready) (scoped with files and "Done when" criteria, for humans and coding agents alike).
+- All open work is on the [roadmap board](https://github.com/orgs/cryptuon/projects/1). Questions and ideas go to [Discussions](https://github.com/cryptuon/dgbit/discussions).
+- [AGENTS.md](AGENTS.md) has the exact build, lint and test commands and the repo conventions; [CONTRIBUTING.md](CONTRIBUTING.md) has the PR flow.
+- Looking for longer-term involvement? See the [Cryptuon talent hub](https://github.com/cryptuon/talent).
+
+Cryptuon Research is community-driven, with no company behind it; mainnet deployments and tokens happen only by community consensus ([charter](https://github.com/cryptuon/.github/blob/main/CHARTER.md)).
+
+## Contributors
+
+Thanks to everyone who has contributed. Pick an issue labelled [`good first issue`](https://github.com/cryptuon/dgbit/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+or browse the [roadmap board](https://github.com/orgs/cryptuon/projects/1) to join them.
+
+[![Contributors](https://contrib.rocks/image?repo=cryptuon/dgbit)](https://github.com/cryptuon/dgbit/graphs/contributors)
+
+See the [org-wide contributors wall](https://github.com/cryptuon/.github/blob/main/CONTRIBUTORS.md).
+
+## Research
+
+The [wavelet study](research/wavelet_edge/README.md) compares wavelet entries with seeded random controls on Bybit spot data. It evaluated the predictor before [#73](https://github.com/cryptuon/dgbit/pull/73) fixed the [inactive default signal](https://github.com/cryptuon/dgbit/issues/71); it did not evaluate the revised default.
+
+An [offline replay](dgbit-api/tests/test_execution_parity.py) compares entry and exit fills and fees for a fixed breakout strategy in the backtester and the simulated adapter. Parity with live exchanges remains a [roadmap goal](ROADMAP.md). See the [replay assumptions](documentation/docs/guides/backtesting.md#simulated-execution-replay).
+
+## Reference
+
+### Built-in strategies
+
+| Strategy | Type | Description |
+|----------|------|-------------|
+| **Wavelet Reversal** | Mean Reversion | Daubechies wavelet decomposition for trend reversal detection |
+| **MA Crossover** | Trend Following | Classic moving average crossover signals |
+| **RSI** | Momentum | Relative Strength Index overbought/oversold signals |
+| **Bollinger Bands** | Volatility | Breakout detection using Bollinger Band boundaries |
+
+### Python API
 
 ```python
 from dgbit_core.backtesting.backtester import Backtester, BacktestConfig
@@ -102,115 +230,32 @@ from dgbit_core.data.data_fetcher import BybitDataFetcher
 fetcher = BybitDataFetcher(testnet=False)  # Public mainnet prices, no keys
 data = fetcher.get_kline_data("BTCUSDT", interval="15", limit=1000)
 
-# Configure and run backtest
-config = BacktestConfig(
-    initial_capital=10000.0,
-    transaction_fee=0.001,
-)
+config = BacktestConfig(initial_capital=10000.0, transaction_fee=0.001)
 
 backtester = Backtester(config=config)
 backtester.strategy = WaveletReversalStrategy(min_signal_threshold=0.75)
 result = backtester.run(data)
 
-# View results
 print(f"Total Return: {result.metrics['total_return']:.2%}")
 print(f"Win Rate: {result.metrics['win_rate']:.2%}")
 print(f"Max Drawdown: {result.metrics['max_drawdown']:.2%}")
 ```
 
-Exchange adapters return timezone-aware UTC timestamps. Use aware datetimes when
-comparing candles. `CacheManager.get` treats naive range bounds as UTC and converts
-aware bounds to UTC. Both endpoints are inclusive.
+Exchange adapters return timezone-aware UTC timestamps. Use aware datetimes when comparing candles. `CacheManager.get` treats naive range bounds as UTC and converts aware bounds to UTC. Both endpoints are inclusive. If you have older Parquet files with naive local timestamps, rebuild those caches before appending UTC candles: the original time zone cannot be inferred from the stored wall times.
 
-If you have older Parquet files with naive local timestamps, rebuild those caches
-before appending UTC candles: the original time zone cannot be inferred from the
-stored wall times.
-
-### Start the API Server
-
-```bash
-dgbit-api --host 127.0.0.1 --port 8000
-```
-
-### Docker Deployment
-
-```bash
-# Clone the repository
-git clone https://github.com/cryptuon/dgbit.git
-cd dgbit
-
-# Configure environment
-cp dgbit-api/.env.example dgbit-api/.env
-# Edit .env with your Bybit API credentials
-
-# Start all services
-docker compose up -d
-
-# View logs
-docker compose logs -f api
-```
-
-## Architecture
-
-```
-                           dgbit Platform
-    ┌─────────────────────────────────────────────────────────────┐
-    │                                                              │
-    │   ┌──────────────────────────────────────────────────────┐  │
-    │   │                   Vue 3 Dashboard                     │  │
-    │   │    Charts | Portfolio | Strategies | Monitoring       │  │
-    │   └──────────────────────────────────────────────────────┘  │
-    │                           │ HTTP / WebSocket                 │
-    │                           ▼                                  │
-    │   ┌──────────────────────────────────────────────────────┐  │
-    │   │                 FastAPI REST API                      │  │
-    │   │   /backtests  /jobs  /data  /strategies  /execution   │  │
-    │   └──────────────────────────────────────────────────────┘  │
-    │            │                │                │               │
-    │            │ NNG IPC        │ NNG IPC        │ NNG IPC       │
-    │            ▼                ▼                ▼               │
-    │   ┌──────────────┐ ┌──────────────┐ ┌──────────────────┐   │
-    │   │ Data Service │ │   Backtest   │ │ Strategy Service │   │
-    │   │ (Market Data)│ │    Worker    │ │ (Signal Gen)     │   │
-    │   └──────────────┘ └──────────────┘ └──────────────────┘   │
-    │                                                              │
-    │   ┌──────────────────────────────────────────────────────┐  │
-    │   │               Shared Trading Core                     │  │
-    │   │  Strategies | Backtesting | Position Tracking | Data  │  │
-    │   └──────────────────────────────────────────────────────┘  │
-    │                           │                                  │
-    └───────────────────────────┼──────────────────────────────────┘
-                                ▼
-                         Bybit Exchange API
-```
-
-## Built-in Trading Strategies
-
-| Strategy | Type | Description |
-|----------|------|-------------|
-| **Wavelet Reversal** | Mean Reversion | Daubechies wavelet decomposition for trend reversal detection |
-| **MA Crossover** | Trend Following | Classic moving average crossover signals |
-| **RSI** | Momentum | Relative Strength Index overbought/oversold signals |
-| **Bollinger Bands** | Volatility | Breakout detection using Bollinger Band boundaries |
-
-The [wavelet study](research/wavelet_edge/README.md) evaluated the predictor
-before [#73](https://github.com/cryptuon/dgbit/pull/73) fixed the
-[inactive default signal](https://github.com/cryptuon/dgbit/issues/71).
-The study did not evaluate the revised default.
-
-### Creating Custom Strategies
+### Creating custom strategies
 
 ```python
 from dgbit_core.trading.strategy import (
-    BaseStrategy, 
-    StrategyMetadata, 
+    BaseStrategy,
+    StrategyMetadata,
     SignalType,
     strategy_registry
 )
 
 class MyMomentumStrategy(BaseStrategy):
     """Custom momentum-based trading strategy."""
-    
+
     metadata = StrategyMetadata(
         name="my_momentum",
         description="Custom momentum strategy with volume confirmation",
@@ -222,30 +267,26 @@ class MyMomentumStrategy(BaseStrategy):
             "volume_threshold": {"type": "float", "default": 1.5},
         },
     )
-    
+
     def __init__(self, lookback_period: int = 14, volume_threshold: float = 1.5, **kwargs):
         super().__init__(**kwargs)
         self.lookback_period = lookback_period
         self.volume_threshold = volume_threshold
 
     def generate_signal(self, data):
-        # Your strategy logic here
         momentum = data['close'].pct_change(self.lookback_period).iloc[-1]
         volume_ratio = data['volume'].iloc[-1] / data['volume'].mean()
-        
+
         if momentum > 0.02 and volume_ratio > self.volume_threshold:
             return 0.8  # Strong buy signal
         elif momentum < -0.02 and volume_ratio > self.volume_threshold:
             return 0.2  # Strong sell signal
         return 0.5  # Neutral
 
-# Register your strategy
 strategy_registry.register(MyMomentumStrategy)
 ```
 
-## API Reference
-
-### REST Endpoints
+### REST endpoints
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
@@ -260,7 +301,7 @@ strategy_registry.register(MyMomentumStrategy)
 | `/api/execution/orders` | POST | Place an order |
 | `/api/execution/positions` | GET | Get open positions |
 
-### WebSocket Events
+### WebSocket events
 
 Set `API_ACCESS_TOKEN` in the API process and enter it in the dashboard's API
 access form to connect. If using a browser client directly, send the token as
@@ -278,40 +319,44 @@ function monitorJobs(token) {
 }
 ```
 
-The stream emits `job.created`, `job.started`, `job.completed`, `job.failed` and
-`job.cancelled`. To follow one job, connect to `/api/ws/jobs/{job_uuid}`.
-Use `GET /api/jobs/{job_uuid}` for results, error details or the latest state
-after reconnecting. See the [WebSocket reference](documentation/docs/api/websocket.md)
-for the message format and delivery limits.
+The stream emits `job.created`, `job.started`, `job.completed`, `job.failed` and `job.cancelled`. To follow one job, connect to `/api/ws/jobs/{job_uuid}`. Use `GET /api/jobs/{job_uuid}` for results, error details or the latest state after reconnecting. Simulated paper fills are relayed read-only on `/api/ws/paper`. See the [WebSocket reference](documentation/docs/api/websocket.md) for the message format and delivery limits.
 
-**Coding agents.** This repository is also a Claude Code and Codex plugin with skills for writing strategies, backtesting them and reviewing the results: `claude plugin marketplace add cryptuon/dgbit` then `claude plugin install dgbit@dgbit`. The skills are backtest-only: they never place orders or handle API keys. See [Coding Agents](https://docs.cryptuon.com/dgbit/guides/coding-agents/) and [`llms.txt`](llms.txt).
+### Coding agents
 
-## Project status
+This repository is also a Claude Code and Codex plugin with skills for writing strategies, backtesting them and reviewing the results: `claude plugin marketplace add cryptuon/dgbit` then `claude plugin install dgbit@dgbit`. The skills are backtest-only: they never place orders or handle API keys. See [Coding agents](documentation/docs/guides/coding-agents.md) and [`llms.txt`](llms.txt). [Use dgbit and Bybit MCP together](documentation/docs/guides/agents-with-bybit-mcp.md) for cached backtests and live market queries in the same client.
 
-What works today, verified by the test suite (`pytest dgbit-api/tests`, offline):
+<!-- mcp-name: io.github.cryptuon/dgbit -->
 
-- Backtester, built-in strategies and the strategy registry
-- Bybit V5 market data (klines, tickers, instruments) through pybit 5.x
-- Bybit V5 order/balance/position calls in `dgbit_data.adapters.bybit` (tested against mocked pybit, not against a live account)
-- FastAPI job API and the NNG service bus primitives
+### Read-only MCP server
 
-In progress or not yet safe for real funds:
+Install the MCP extra with `python -m pip install 'dgbit[mcp]'`. Connect Claude Code with the following command.
 
-- `dgbit_services/execution.py` still uses the pre-V5 pybit API and needs porting to the V5 adapter
-- The execution service supports [per-order quantity and notional limits](documentation/docs/api/rest-api.md#order-limits). Both are disabled by default and do not track portfolio exposure.
-- Execution routes and WebSocket streams require an operator token. Keep the API on localhost because the remaining REST endpoints are accessible without it. See [API access](documentation/docs/api/rest-api.md#api-access).
-- Binance, OKX and Coinbase adapters (via ccxt) exist but are lightly tested; Bybit is the primary venue
+```sh
+claude mcp add --transport stdio dgbit -- dgbit-mcp --cache-dir /absolute/path/to/cache
+```
 
-Stay on Bybit testnet until these are closed. `BYBIT_TESTNET` now defaults to `true` and controls the API worker, direct fetchers and service defaults; explicit constructor arguments or service `--testnet`/`--mainnet` flags override it. Do not configure API keys that can trade real funds. See the [issues](https://github.com/cryptuon/dgbit/issues) and [ROADMAP.md](ROADMAP.md).
+For clients that use `mcpServers`, substitute the executable and cache directory paths.
 
-**Token:** none. This project has no token, and none is planned.
+```json
+{
+  "mcpServers": {
+    "dgbit": {
+      "command": "/absolute/path/to/dgbit-mcp",
+      "args": ["--cache-dir", "/absolute/path/to/cache"]
+    }
+  }
+}
+```
 
-## Configuration
+The alpha server reads local data and runs cached backtests without exchange
+credentials. See the [MCP guide](https://docs.cryptuon.com/dgbit/guides/mcp/).
+
+### Configuration
 
 Create a `.env` file with your settings:
 
 ```env
-# Bybit API (required for live trading)
+# Bybit API (only needed for order execution; keep it on testnet)
 BYBIT_API_KEY=your_api_key
 BYBIT_API_SECRET=your_api_secret
 BYBIT_TESTNET=true   # safe default; false selects mainnet
@@ -329,55 +374,17 @@ NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
 NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
 ```
 
-## Documentation
+### Documentation
 
-Comprehensive documentation is available at **[docs.cryptuon.com/dgbit](https://docs.cryptuon.com/dgbit)**:
+Full documentation is at **[docs.cryptuon.com/dgbit](https://docs.cryptuon.com/dgbit/)**:
 
-- [Installation Guide](https://docs.cryptuon.com/dgbit/getting-started/installation/)
-- [Quick Start Tutorial](https://docs.cryptuon.com/dgbit/getting-started/quickstart/)
-- [Strategy Development](https://docs.cryptuon.com/dgbit/guides/strategies/)
-- [Backtesting Guide](https://docs.cryptuon.com/dgbit/guides/backtesting/)
+- [Installation guide](https://docs.cryptuon.com/dgbit/getting-started/installation/)
+- [Quick start tutorial](https://docs.cryptuon.com/dgbit/getting-started/quickstart/)
+- [Strategy development](https://docs.cryptuon.com/dgbit/guides/strategies/)
+- [Backtesting guide](https://docs.cryptuon.com/dgbit/guides/backtesting/)
 - [Troubleshooting](documentation/docs/guides/troubleshooting.md)
-- [API Reference](https://docs.cryptuon.com/dgbit/api/rest-api/)
-- [Docker Deployment](https://docs.cryptuon.com/dgbit/deployment/docker/)
-
-## Development
-
-```bash
-# Clone repository
-git clone https://github.com/cryptuon/dgbit.git
-cd dgbit
-
-# Install development dependencies
-pip install -e ".[dev]"
-
-# Run tests
-pytest dgbit-api/tests/
-
-# Run linting
-ruff check .
-
-# Start development server
-cd dgbit-api
-uvicorn dgbit_api.main:app --reload
-```
-
-## Contributing
-
-Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (exact build, lint and test commands). Open work is on the [roadmap board](https://github.com/orgs/cryptuon/projects/1); issues labelled [`good first issue`](https://github.com/cryptuon/dgbit/labels/good%20first%20issue) and [`agent-ready`](https://github.com/cryptuon/dgbit/labels/agent-ready) are scoped for newcomers and coding agents. Questions go to [Discussions](https://github.com/cryptuon/dgbit/discussions).
-
-## Contributors
-
-Thanks to everyone who has contributed. Pick an issue labelled [`good first issue`](https://github.com/cryptuon/dgbit/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
-or browse the [roadmap board](https://github.com/orgs/cryptuon/projects/1) to join them.
-
-[![Contributors](https://contrib.rocks/image?repo=cryptuon/dgbit)](https://github.com/cryptuon/dgbit/graphs/contributors)
-
-See the [org-wide contributors wall](https://github.com/cryptuon/.github/blob/main/CONTRIBUTORS.md).
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+- [API reference](https://docs.cryptuon.com/dgbit/api/rest-api/)
+- [Docker deployment](https://docs.cryptuon.com/dgbit/deployment/docker/)
 
 ## Disclaimer
 
@@ -393,8 +400,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 Docs: [docs.cryptuon.com/dgbit](https://docs.cryptuon.com/dgbit/) · Contact: [contact@cryptuon.com](mailto:contact@cryptuon.com)
 
----
-
-<p align="center">
-  Made with care by <a href="https://github.com/cryptuon">Cryptuon</a>
-</p>
+Part of [Cryptuon Research](https://www.cryptuon.com). MIT licensed. See [LICENSE](LICENSE).

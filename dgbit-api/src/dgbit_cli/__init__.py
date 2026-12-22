@@ -33,6 +33,7 @@ from pathlib import Path
 import click
 from loguru import logger
 
+from dgbit_cli.export_shadowdesk import export_shadowdesk
 from dgbit_cli.paper import paper
 
 # =============================================================================
@@ -57,7 +58,8 @@ def cli(ctx, verbose, log_level):
     # Setup logging
     level = "DEBUG" if verbose else log_level
     logger.remove()
-    logger.add(sys.stdout, level=level, format="{time} | {level} | {message}")
+    log_stream = sys.stderr if ctx.invoked_subcommand == "mcp" else sys.stdout
+    logger.add(log_stream, level=level, format="{time} | {level} | {message}")
 
     # Store context
     ctx.ensure_object(dict)
@@ -66,6 +68,15 @@ def cli(ctx, verbose, log_level):
 
 
 cli.add_command(paper)
+
+
+@cli.command(name="mcp")
+@click.option("--cache-dir", type=click.Path(file_okay=False), default="data/cache", show_default=True)
+def mcp_cmd(cache_dir):
+    """Serve the read-only MCP tools over stdio."""
+    from dgbit_core.mcp_server import run_server
+
+    run_server(cache_dir)
 
 
 # =============================================================================
@@ -163,6 +174,44 @@ def service_logs(ctx, service, lines):
 def data_cmd():
     """Fetch market data from exchanges"""
     pass
+
+
+@data_cmd.command(name="import-freqtrade")
+@click.argument("path", type=click.Path(exists=True, path_type=Path))
+@click.option("--timeframe", help="Import only this candle interval, e.g. 1h.")
+@click.option("--cache-dir", type=click.Path(file_okay=False, path_type=Path),
+              default="data/cache", show_default=True)
+def data_import_freqtrade(path, timeframe, cache_dir):
+    """Import a Freqtrade candle file or Bybit download directory."""
+    from dgbit_data.importers.freqtrade import read_freqtrade_candles, save_freqtrade_candles
+    from dgbit_data.models import Interval
+
+    try:
+        selected = Interval(timeframe) if timeframe is not None else None
+    except ValueError as err:
+        raise click.BadParameter("unsupported candle interval", param_hint="--timeframe") from err
+
+    files = sorted([*path.iterdir(), *(path / "futures").glob("*")]) if path.is_dir() else [path]
+    imported = 0
+    for file in files:
+        if not file.is_file():
+            continue
+        try:
+            candles, futures = read_freqtrade_candles(file)
+        except (OSError, ValueError) as err:
+            logger.warning("Skipping {}: {}", file.name, err)
+            continue
+        if selected is not None and candles.interval != selected:
+            continue
+        try:
+            info = save_freqtrade_candles(candles, futures, cache_dir)
+        except (OSError, ValueError) as err:
+            raise click.ClickException(f"Could not save {file.name}: {err}") from err
+        click.echo(f"Imported {candles.count} candles from {file.name} into {info.file_path}")
+        imported += 1
+
+    if not imported:
+        raise click.ClickException("No matching Freqtrade candle files were imported.")
 
 
 @data_cmd.command(name="klines")
@@ -377,6 +426,9 @@ def backtest_cmd():
     pass
 
 
+backtest_cmd.add_command(export_shadowdesk)
+
+
 def _backtest_data(data, symbol, interval, limit):
     import numpy as np
     import pandas as pd
@@ -417,7 +469,10 @@ def _backtest_data(data, symbol, interval, limit):
 @click.option("--data", type=click.Path(exists=True, dir_okay=False, path_type=Path),
               help="Read timestamp,open,high,low,close,volume CSV instead of fetching Bybit candles")
 @click.option("--output", "-o", type=click.Path(dir_okay=False), help="Save results JSON")
-def backtest_run(symbol, interval, strategy, initial_capital, limit, data, output):
+@click.option("--n-trials", type=click.IntRange(min=1), default=1, show_default=True)
+@click.option("--sr-variance", type=click.FloatRange(min=0),
+              help="Variance of per-candle Sharpe ratios across tried configurations.")
+def backtest_run(symbol, interval, strategy, initial_capital, limit, data, output, n_trials, sr_variance):
     """Run a backtest on local CSV or Bybit testnet candles."""
     import math
     from dataclasses import asdict
@@ -430,7 +485,9 @@ def backtest_run(symbol, interval, strategy, initial_capital, limit, data, outpu
             raise ValueError("Choose an output path different from the input CSV")
         if not math.isfinite(initial_capital):
             raise ValueError("Initial capital must be finite")
-        backtester = Backtester(BacktestConfig(initial_capital=initial_capital))
+        backtester = Backtester(
+            BacktestConfig(initial_capital=initial_capital, n_trials=n_trials, sr_variance=sr_variance)
+        )
         backtester.strategy = create_strategy(strategy)
         df = _backtest_data(data, symbol, interval, limit)
         result = backtester.run(df)
@@ -441,6 +498,9 @@ def backtest_run(symbol, interval, strategy, initial_capital, limit, data, outpu
         click.echo(f"  Win Rate: {metrics['win_rate']:.2%}")
         click.echo(f"  Total Trades: {metrics['total_trades']}")
         click.echo(f"  Max Drawdown: {metrics['max_drawdown']:.2%}")
+        click.echo(f"  Sharpe Ratio: {metrics['sharpe_ratio']:.4f}")
+        click.echo(f"  Probabilistic Sharpe: {metrics['probabilistic_sharpe_ratio']:.2%}")
+        click.echo(f"  Deflated Sharpe: {metrics['deflated_sharpe_ratio']:.2%}")
 
         if output:
             report = asdict(result)

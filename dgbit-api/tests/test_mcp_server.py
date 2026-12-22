@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from click.testing import CliRunner
+from loguru import logger
 
+from dgbit_cli import cli
 from dgbit_core.mcp_server import create_server
 from dgbit_data.cache import CacheManager
 from dgbit_data.models import Interval, KlineData
@@ -23,6 +26,18 @@ REQUEST = {
 @pytest.fixture
 def server(tmp_path):
     return create_server(str(tmp_path / "cache"))
+
+
+def test_mcp_cli_keeps_logs_out_of_stdio_protocol(monkeypatch):
+    def run_server(cache_dir):
+        assert cache_dir == "cache"
+        logger.debug("MCP diagnostic")
+
+    monkeypatch.setattr("dgbit_core.mcp_server.run_server", run_server)
+    result = CliRunner().invoke(cli, ["--verbose", "mcp", "--cache-dir", "cache"])
+    assert result.exit_code == 0
+    assert not result.stdout
+    assert "MCP diagnostic" in result.stderr
 
 
 def seed_cache(tmp_path, *, gap=False):
@@ -52,6 +67,7 @@ async def test_registry_and_read_only_annotations(server):
     for tool in tools:
         assert tool.annotations.read_only_hint
         assert not tool.annotations.destructive_hint
+        assert tool.annotations.idempotent_hint
         assert not tool.annotations.open_world_hint
     names = await call(server, "list_strategies")
     assert {"ma_crossover", "bollinger_bands", "wavelet_reversal", "rsi"} <= names.keys()
@@ -93,6 +109,15 @@ async def test_partial_cache_rejected(server, tmp_path):
     # A complete subrange works with native interval codes and UTC offsets.
     request = {**REQUEST, "interval": "60", "start": "2025-01-02T08:00:00+08:00"}
     assert (await call(server, "run_backtest", **request))["candles"] == 56
+
+
+async def test_backtest_sharpe_trial_inputs(server, tmp_path):
+    seed_cache(tmp_path)
+    with pytest.raises(ToolError, match="sr_variance is required"):
+        await call(server, "run_backtest", **REQUEST, n_trials=2)
+    result = await call(server, "run_backtest", **REQUEST, n_trials=10, sr_variance=0.1)
+    metrics = result["metrics"]
+    assert 0 <= metrics["deflated_sharpe_ratio"] < metrics["probabilistic_sharpe_ratio"] <= 1
 
 
 @pytest.mark.parametrize(
