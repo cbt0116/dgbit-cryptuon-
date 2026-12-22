@@ -33,6 +33,7 @@ from pathlib import Path
 import click
 from loguru import logger
 
+from dgbit_cli.export_shadowdesk import export_shadowdesk
 from dgbit_cli.paper import paper
 
 # =============================================================================
@@ -423,6 +424,9 @@ def strategy_signal(ctx, strategy_name, symbol, data):
 def backtest_cmd():
     """Backtesting commands"""
     pass
+
+
+backtest_cmd.add_command(export_shadowdesk)
 
 
 def _backtest_data(data, symbol, interval, limit):
