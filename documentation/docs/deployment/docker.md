@@ -19,8 +19,8 @@ cd dgbit
 cp dgbit-api/.env.example dgbit-api/.env
 nano dgbit-api/.env  # Edit with your settings
 
-# Start all services
-docker-compose up -d
+# Build and start the API and backtest worker
+docker compose up -d --build --pull never
 
 # Check status
 docker-compose ps
@@ -54,61 +54,42 @@ ENVIRONMENT=production
 LOG_LEVEL=INFO
 ```
 
-### docker-compose.yml
+### Locally Tagged Images
 
-The shipped `docker-compose.yml` defines four services. `api` and `backtest-worker` start by default; `ui` and `data-service` are behind the `full` profile.
+The root `docker-compose.yml` starts the API and backtest worker by default. The UI and data service are available through the `full` profile.
+
+To keep a versioned local image for updates and rollbacks, save this override as `compose.local.yaml` next to the root Compose file.
 
 ```yaml
 services:
   api:
-    image: cryptuon/dgbit-api:latest
-    ports:
-      - "127.0.0.1:8000:8000"
-    environment:
-      - ENVIRONMENT=production
-      - LOG_LEVEL=INFO
-      - NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
-      - BYBIT_API_KEY=${BYBIT_API_KEY:-}
-      - BYBIT_API_SECRET=${BYBIT_API_SECRET:-}
-      - BYBIT_TESTNET=${BYBIT_TESTNET:-true}
-    volumes:
-      - dgbit-db:/app/db
-      - dgbit-reports:/app/reports
-      - dgbit-logs:/app/logs
-      - dgbit-ipc:/tmp
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-    restart: unless-stopped
-
+    image: "dgbit-api:${DGBIT_IMAGE_TAG:?Set DGBIT_IMAGE_TAG to a local image tag}"
+    pull_policy: never
   backtest-worker:
-    image: cryptuon/dgbit-api:latest
-    command: ["python", "-m", "dgbit_api.workers.backtest_runner"]
-    environment:
-      - NNG_COMMAND_ADDRESS=ipc:///tmp/dgbit_cmd.ipc
-      - NNG_EVENT_ADDRESS=ipc:///tmp/dgbit_events.ipc
-    volumes:
-      - dgbit-db:/app/db
-      - dgbit-ipc:/tmp
-    depends_on:
-      api:
-        condition: service_healthy
-
-  ui:
-    profiles: ["full"]
-    build: ./dgbit-ui
-    ports: ["127.0.0.1:3000:3000"]
-
+    image: "dgbit-api:${DGBIT_IMAGE_TAG:?Set DGBIT_IMAGE_TAG to a local image tag}"
+    pull_policy: never
   data-service:
-    profiles: ["full"]
-    command: ["python", "-m", "dgbit_data.service"]
+    image: "dgbit-api:${DGBIT_IMAGE_TAG:?Set DGBIT_IMAGE_TAG to a local image tag}"
+    pull_policy: never
+  ui:
+    image: "dgbit-ui:${DGBIT_IMAGE_TAG:?Set DGBIT_IMAGE_TAG to a local image tag}"
+    pull_policy: never
 ```
 
-Refer to the root `docker-compose.yml` for the authoritative version.
+From the repository root, build and start the default services. Record the tag for later use.
+
+```bash
+export DGBIT_IMAGE_TAG=$(git rev-parse --short HEAD)
+docker build --target production -t "dgbit-api:$DGBIT_IMAGE_TAG" .
+docker compose -f docker-compose.yml -f compose.local.yaml up -d --no-build
+```
+
+To include the dashboard and data service, build the UI development image that serves on port 3000.
+
+```bash
+docker build --target development -t "dgbit-ui:$DGBIT_IMAGE_TAG" dgbit-ui
+docker compose -f docker-compose.yml -f compose.local.yaml --profile full up -d --no-build
+```
 
 ## Building Images
 
@@ -151,7 +132,7 @@ docker-compose up -d api backtest-worker
 ### Start with Full Stack
 
 ```bash
-docker-compose --profile full up -d
+docker compose --profile full up -d --build --pull never
 ```
 
 This includes the UI and data-service.
@@ -297,12 +278,17 @@ docker-compose up -d
 4. **Configure logging** - Ship logs to central system
 5. **Regular backups** - Backup volumes regularly
 
-### Example Production docker-compose.yml
+### Example API-Only Compose File
+
+Build and tag the API image using the [local build commands above](#locally-tagged-images). Keep `DGBIT_IMAGE_TAG` set when starting this Compose example.
 
 ```yaml
 services:
   api:
-    image: cryptuon/dgbit:0.1.0
+    image: "dgbit-api:${DGBIT_IMAGE_TAG:?Set DGBIT_IMAGE_TAG to a local image tag}"
+    pull_policy: never
+    ports:
+      - "127.0.0.1:8000:8000"
     restart: always
     deploy:
       resources:
@@ -312,20 +298,11 @@ services:
     environment:
       - ENVIRONMENT=production
       - LOG_LEVEL=WARNING
-    secrets:
-      - bybit_api_key
-      - bybit_api_secret
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-
-secrets:
-  bybit_api_key:
-    external: true
-  bybit_api_secret:
-    external: true
 ```
 
 ## Next Steps

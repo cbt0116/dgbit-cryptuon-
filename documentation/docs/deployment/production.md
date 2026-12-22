@@ -286,39 +286,43 @@ Before going live:
 
 ## Rollback Plan
 
-Maintain ability to rollback:
+Use the [locally tagged Compose setup](docker.md#locally-tagged-images) for the API and backtest worker. Record the deployed tag before updating and keep the old image on the deployment host. After checking out the new revision, build its image and select its tag.
 
 ```bash
-# Tag current version before update
-docker tag cryptuon/dgbit:latest cryptuon/dgbit:rollback-$(date +%Y%m%d)
+export DGBIT_IMAGE_TAG=$(git rev-parse --short HEAD)
+docker build --target production -t "dgbit-api:$DGBIT_IMAGE_TAG" .
+docker compose -f docker-compose.yml -f compose.local.yaml up -d --no-build
+```
 
-# Deploy new version
-docker-compose pull
-docker-compose up -d
+To roll back, set `DGBIT_IMAGE_TAG` to the previously recorded tag and run Compose again.
 
-# If issues, rollback
-docker-compose down
-docker tag cryptuon/dgbit:rollback-20240115 cryptuon/dgbit:latest
-docker-compose up -d
+```bash
+export DGBIT_IMAGE_TAG='previous-tag'  # Replace with the recorded tag
+docker compose -f docker-compose.yml -f compose.local.yaml up -d --no-build
 ```
 
 ## Maintenance Windows
 
-Schedule maintenance during low-activity periods:
+Schedule maintenance during low-activity periods. Run this example from the repository root after checking out the revision to deploy. Set `DGBIT_IMAGE_TAG` to the currently deployed tag before running it.
 
 ```bash
 #!/bin/bash
 # maintenance.sh
+set -e
 
 # Notify users (if applicable)
 # ...
 
-# Stop workers gracefully
-docker-compose stop backtest-worker
+# Build the new revision before stopping the worker
+next_tag=$(git rev-parse --short HEAD)
+docker build --target production -t "dgbit-api:$next_tag" .
 
-# Perform maintenance
-docker-compose pull
-docker-compose up -d
+# Stop workers using the currently deployed tag
+docker compose -f docker-compose.yml -f compose.local.yaml stop backtest-worker
+
+# Deploy the new revision
+export DGBIT_IMAGE_TAG=$next_tag
+docker compose -f docker-compose.yml -f compose.local.yaml up -d --no-build
 
 # Verify health
 sleep 30
