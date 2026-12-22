@@ -310,6 +310,8 @@ credentials. See the [MCP guide](https://docs.cryptuon.com/dgbit/guides/mcp/).
 
 ## Project status
 
+dgbit is alpha research software.
+
 What works today, verified by the test suite (`pytest dgbit-api/tests`, offline):
 
 - Backtester, built-in strategies and the strategy registry
