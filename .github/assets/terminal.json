@@ -1,0 +1,24 @@
+{
+  "title": "dgbit",
+  "cwd": ".",
+  "env": {
+    "PATH": "/tmp/dgbit-venv/bin:/usr/local/bin:/usr/bin:/bin"
+  },
+  "steps": [
+    {
+      "cmd": "# Backtest an MA crossover on the bundled 336 hourly BTCUSDT candles (offline, no keys)"
+    },
+    {
+      "cmd": "dgbit backtest run --data examples/data/btcusdt_1h_sample.csv -t ma_crossover -o out.json",
+      "max_lines": 12,
+      "timeout": 120
+    },
+    {
+      "cmd": "# The JSON report holds metrics, trades, the equity curve and the config"
+    },
+    {
+      "cmd": "jq '.metrics | {total_trades, total_return, max_drawdown, total_fees}' out.json",
+      "max_lines": 8
+    }
+  ]
+}
