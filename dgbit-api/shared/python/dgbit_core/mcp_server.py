@@ -127,17 +127,22 @@ def create_server(cache_dir: str = "data/cache") -> "MCPServer":
     return server
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache-dir", default="data/cache", help="Local market data cache")
-    args = parser.parse_args()
+def run_server(cache_dir: str) -> None:
+    """Serve the local tools over stdio from either installed entry point."""
     try:
-        server = create_server(args.cache_dir)
+        server = create_server(cache_dir)
     except ModuleNotFoundError as exc:
         if exc.name != "mcp":
             raise
         raise SystemExit("Install the optional server with pip install 'dgbit[mcp]'") from exc
     server.run(transport="stdio")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache-dir", default="data/cache", help="Local market data cache")
+    args = parser.parse_args()
+    run_server(args.cache_dir)
 
 
 if __name__ == "__main__":

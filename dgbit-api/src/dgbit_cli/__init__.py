@@ -57,7 +57,8 @@ def cli(ctx, verbose, log_level):
     # Setup logging
     level = "DEBUG" if verbose else log_level
     logger.remove()
-    logger.add(sys.stdout, level=level, format="{time} | {level} | {message}")
+    log_stream = sys.stderr if ctx.invoked_subcommand == "mcp" else sys.stdout
+    logger.add(log_stream, level=level, format="{time} | {level} | {message}")
 
     # Store context
     ctx.ensure_object(dict)
@@ -66,6 +67,15 @@ def cli(ctx, verbose, log_level):
 
 
 cli.add_command(paper)
+
+
+@cli.command(name="mcp")
+@click.option("--cache-dir", type=click.Path(file_okay=False), default="data/cache", show_default=True)
+def mcp_cmd(cache_dir):
+    """Serve the read-only MCP tools over stdio."""
+    from dgbit_core.mcp_server import run_server
+
+    run_server(cache_dir)
 
 
 # =============================================================================
