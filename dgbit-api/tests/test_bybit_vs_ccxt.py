@@ -27,28 +27,17 @@ def load_response(name):
 
 
 @pytest.mark.parametrize(
-    ("interval", "wire_interval", "older", "newer"),
+    ("interval", "wire_interval", "fixture"),
     [
-        (Interval.M1, "1", 1706745600000, 1706745660000),
-        (Interval.D1, "D", 1706745600000, 1706832000000),
-        (Interval.W1, "W", 1706486400000, 1707091200000),
-        (Interval.MN1, "M", 1706745600000, 1709251200000),
+        (Interval.M1, "1", "1m"),
+        (Interval.D1, "D", "1d"),
+        (Interval.W1, "W", "1w"),
+        (Interval.MN1, "M", "1mo"),
     ],
     ids=["1m", "1D", "1W", "1M"],
 )
-def test_spot_klines_match_ccxt(interval, wire_interval, older, newer):
-    response = {
-        "retCode": 0,
-        "result": {
-            "category": "spot",
-            "symbol": "BTCUSDT",
-            "list": [
-                [str(newer), "104", "108", "103", "106", "2.5", "265"],
-                [str(older), "100", "105", "99", "104", "1.5", "153"],
-            ],
-        },
-    }
-    compare_klines(response, interval, wire_interval)
+def test_spot_klines_match_ccxt(interval, wire_interval, fixture):
+    compare_klines(load_response(f"kline-spot-synthetic-{fixture}"), interval, wire_interval)
 
 
 def test_inverse_hourly_klines_match_ccxt():
