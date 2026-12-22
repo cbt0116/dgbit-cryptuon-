@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640"
+     role="img" aria-labelledby="title description">
+  <title id="title">dgbit · Cryptuon Research · Alpha</title>
+  <desc id="description">Python framework to backtest crypto trading strategies on Bybit data and run them via a REST and WebSocket API.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#081521"/>
+      <stop offset="1" stop-color="#102e39"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#background)" d="M0 0h1280v640H0z"/>
+  <rect x="58" y="54" width="1164" height="532" rx="28" fill="none" stroke="#2f515a" stroke-width="2"/>
+  <path fill="none" stroke="#6ee1be" stroke-width="3" stroke-linecap="round"
+        d="M104 132v-22h22 M1154 132v-22h22 M104 508v22h22 M1154 508v22h22" opacity=".62"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="154" y="172" fill="#90eacb" font-size="25" font-weight="600" letter-spacing="4">CRYPTUON RESEARCH</text>
+    <rect x="1008" y="138" width="120" height="50" rx="25" fill="#183d43" stroke="#43777a"/>
+    <text x="1068" y="170" text-anchor="middle" fill="#a6f2db" font-size="19" font-weight="700"
+          letter-spacing="2">ALPHA</text>
+    <text x="148" y="340" fill="#f1f8f9" font-size="142" font-weight="700" letter-spacing="-6">dgbit</text>
+    <path d="M157 385h125" stroke="#79e4c5" stroke-width="5" stroke-linecap="round"/>
+    <text x="154" y="435" fill="#c9dce2" font-size="36">
+      <tspan x="154" dy="0">Python framework to backtest crypto trading strategies</tspan>
+      <tspan x="154" dy="49">on Bybit data and run them via a REST and WebSocket API.</tspan>
+    </text>
+  </g>
+</svg>
