@@ -73,6 +73,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+@reference "./assets/main.css";
+
 .nav-link {
   @apply flex items-center px-4 py-3 text-gray-300 hover:bg-gray-700 rounded-lg transition-colors duration-200;
 }
