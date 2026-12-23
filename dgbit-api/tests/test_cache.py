@@ -4,6 +4,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
+
 from dgbit_data.cache import CacheManager
 from dgbit_data.models import Exchange, Interval, KlineBase, KlineData
 
@@ -81,3 +83,36 @@ def test_get_info_points_at_the_parquet_file(tmp_path):
     assert info.file_path == saved.file_path
     assert Path(info.file_path).suffix == ".parquet"
     assert Path(info.file_path).exists()
+
+
+def test_first_write_sorts_and_deduplicates_candles(tmp_path):
+    """The first save must store candles in ascending timestamp order with
+    repeated timestamps keeping the last supplied candle, so that
+    get(limit=1) returns the newest candle (#118)."""
+    cache = CacheManager(cache_dir=str(tmp_path))
+    base = _klines(0, 3)  # hours 0, 1, 2
+    later = base.data[2].model_copy(update={"close": 999.0})
+    candles = [base.data[2], base.data[0], later, base.data[1]]
+    data = KlineData(
+        symbol="BTCUSDT",
+        exchange=Exchange.BYBIT,
+        interval=Interval.H1,
+        start_time=base.data[0].timestamp,
+        end_time=base.data[2].timestamp,
+        count=len(candles),
+        data=candles,
+    )
+
+    info = cache.save(data)
+
+    assert info.record_count == 3
+    stored = pd.read_parquet(next(tmp_path.glob("*.parquet")))
+    assert stored["timestamp"].is_monotonic_increasing
+    hour2 = stored[stored["timestamp"] == START + timedelta(hours=2)]
+    assert len(hour2) == 1
+    assert hour2.iloc[0]["close"] == 999.0
+
+    newest = cache.get("BTCUSDT", Exchange.BYBIT, Interval.H1, limit=1)
+    assert newest.count == 1
+    assert newest.data[0].timestamp == START + timedelta(hours=2)
+    assert newest.data[0].close == 999.0

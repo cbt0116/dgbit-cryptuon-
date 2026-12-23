@@ -87,10 +87,13 @@ class CacheManager:
             existing = pd.read_parquet(cache_path)
             # Combine and remove duplicates based on timestamp
             combined = pd.concat([existing, df], ignore_index=True)
-            combined = combined.drop_duplicates(subset=["timestamp"], keep="last")
-            combined = combined.sort_values("timestamp")
         else:
             combined = df
+        # Sort and deduplicate on every write, including the first: get()
+        # satisfies a limit from the tail of the file, so an unsorted first
+        # batch could return older candles instead of the newest ones (#118).
+        combined = combined.drop_duplicates(subset=["timestamp"], keep="last")
+        combined = combined.sort_values("timestamp")
         combined.to_parquet(cache_path, index=False)
 
         # Metadata describes the whole file, not only this batch
