@@ -149,9 +149,10 @@ async def list_jobs(
     status: JobStatus | None = Query(None, description="Filter by status"),
     job_type: JobType | None = Query(None, description="Filter by type"),
     limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, description="Number of matching jobs to skip"),
 ) -> list[dict]:
-    """Return all jobs with optional filters."""
-    jobs = await JobService.list_jobs(status=status, job_type=job_type, limit=limit)
+    """Return a page of jobs with optional filters."""
+    jobs = await JobService.list_jobs(status=status, job_type=job_type, limit=limit, offset=offset)
     return [job_to_response(job) for job in jobs]
 
 
