@@ -3,6 +3,7 @@ import os
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from uuid import uuid4
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -354,6 +355,7 @@ class Backtester:
         os.makedirs(output_dir, exist_ok=True)
 
         timestamp = pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')
+        run_suffix = f"{timestamp}_{uuid4().hex}"
         files = {}
 
         # Create figure with secondary y-axis
@@ -425,7 +427,7 @@ class Backtester:
         )
 
         # Save plot
-        filename = f"{output_dir}/backtest_results_{timestamp}.html"
+        filename = f"{output_dir}/backtest_results_{run_suffix}.html"
         fig.write_html(filename)
         files['chart'] = filename
 
@@ -452,7 +454,7 @@ class Backtester:
 
         metrics_fig.update_layout(title='Performance Metrics', height=400)
 
-        metrics_filename = f"{output_dir}/performance_metrics_{timestamp}.html"
+        metrics_filename = f"{output_dir}/performance_metrics_{run_suffix}.html"
         metrics_fig.write_html(metrics_filename)
         files['metrics'] = metrics_filename
 

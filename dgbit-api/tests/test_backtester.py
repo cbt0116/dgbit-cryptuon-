@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import Mock
 
 import pandas as pd
@@ -132,6 +133,26 @@ class TestBacktester:
         assert isinstance(result.trades, list)
         assert isinstance(result.equity_curve, list)
         assert isinstance(result.metrics, dict)
+
+    def test_plot_results_preserves_reports_written_in_the_same_second(
+        self, sample_market_data, sample_backtest_config, tmp_path, monkeypatch
+    ):
+        timestamp = pd.Timestamp("2026-01-01T12:00:00")
+        monkeypatch.setattr(pd.Timestamp, "now", lambda: timestamp)
+        backtester = Backtester(config=sample_backtest_config)
+        result = backtester.run(sample_market_data)
+
+        first = backtester.plot_results(sample_market_data, result, output_dir=str(tmp_path))
+        second = backtester.plot_results(sample_market_data, result, output_dir=str(tmp_path))
+
+        paths = {Path(path) for report in (first, second) for path in report.values()}
+        assert len(paths) == 4
+        assert paths == set(tmp_path.glob("*.html"))
+        for report in (first, second):
+            assert set(report) == {"chart", "metrics"}
+            suffix = Path(report["chart"]).stem.removeprefix("backtest_results_")
+            assert suffix.startswith("20260101_120000_")
+            assert Path(report["metrics"]).stem == f"performance_metrics_{suffix}"
 
     def test_run_validates_columns(self, sample_backtest_config):
         """Test run validates required data columns."""
