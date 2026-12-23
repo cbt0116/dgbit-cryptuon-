@@ -10,6 +10,9 @@ export const useMarketStore = defineStore('market', () => {
   const klines = ref([])
   const loading = ref(false)
   const error = ref(null)
+  const klineLoading = ref(false)
+  const klineError = ref(null)
+  let latestKlineRequest = 0
 
   async function fetchSymbols() {
     try {
@@ -37,14 +40,27 @@ export const useMarketStore = defineStore('market', () => {
   }
 
   async function fetchKlines(symbol, interval = '1h', limit = 100) {
-    loading.value = true
+    const request = ++latestKlineRequest
+    klineLoading.value = true
+    klineError.value = null
+    klines.value = []
     try {
-      const response = await marketApi.getKlines(symbol, interval, limit)
-      klines.value = response.data
+      const { data: response } = await marketApi.getKlines(symbol, interval, limit)
+      if (request !== latestKlineRequest) return
+      if (!response.success) {
+        throw new Error(response.error || 'Unable to load candles')
+      }
+      klines.value = [...response.data.records].sort(
+        (first, second) => Date.parse(first.timestamp) - Date.parse(second.timestamp)
+      )
     } catch (e) {
-      error.value = e.message
+      if (request === latestKlineRequest) {
+        klineError.value = e.message
+      }
     } finally {
-      loading.value = false
+      if (request === latestKlineRequest) {
+        klineLoading.value = false
+      }
     }
   }
 
@@ -54,6 +70,7 @@ export const useMarketStore = defineStore('market', () => {
 
   return {
     symbols, marketPrices, marketPricesLoading, selectedSymbol, klines, loading, error,
+    klineLoading, klineError,
     fetchSymbols, fetchMarketPrices, fetchKlines, setSelectedSymbol
   }
 })
