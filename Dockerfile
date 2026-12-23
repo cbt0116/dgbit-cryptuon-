@@ -29,7 +29,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip && \
 # ============================================
 FROM python:3.11-slim AS production
 
-LABEL maintainer="Dipankar Sarkar <me@dipankar.name>"
+LABEL maintainer="Dipankar Sarkar <25072+dipankar@users.noreply.github.com>"
 LABEL description="dgbit - Algorithmic Trading Framework for Bybit"
 LABEL version="0.1.1"
 

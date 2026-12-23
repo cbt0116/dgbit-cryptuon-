@@ -25,7 +25,7 @@ RUN npm run build
 # ============================================
 FROM nginx:alpine AS production
 
-LABEL maintainer="Dipankar Sarkar <me@dipankar.name>"
+LABEL maintainer="Dipankar Sarkar <25072+dipankar@users.noreply.github.com>"
 LABEL description="dgbit UI - Vue 3 Trading Dashboard"
 
 # Copy built assets
