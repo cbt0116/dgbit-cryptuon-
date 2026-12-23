@@ -1,0 +1,28 @@
+{
+  "_fixture_source": "Synthetic test data. Not recorded from Bybit.",
+  "retCode": 0,
+  "result": {
+    "category": "spot",
+    "symbol": "BTCUSDT",
+    "list": [
+      [
+        "1707091200000",
+        "104",
+        "108",
+        "103",
+        "106",
+        "2.5",
+        "265"
+      ],
+      [
+        "1706486400000",
+        "100",
+        "105",
+        "99",
+        "104",
+        "1.5",
+        "153"
+      ]
+    ]
+  }
+}
