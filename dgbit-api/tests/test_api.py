@@ -12,6 +12,7 @@ from dgbit_api import main
 from dgbit_api.api import routes
 from dgbit_api.db import connection
 from dgbit_api.db.models import JobType
+from dgbit_api.infra.job_events import subscribe
 from dgbit_api.infra.messaging import NNGClient
 from dgbit_api.services.job_service import JobService
 
@@ -117,6 +118,45 @@ class TestBacktestEndpoint:
         assert cancelled.json() == {"job_id": uuid, "status": "cancelled"}
         assert (await client.get(f"/api/jobs/{uuid}")).json()["status"] == "cancelled"
 
+    @pytest.mark.parametrize("reply", [{"trades": []}, {"error": "Late failure"}, None])
+    async def test_schedule_reports_cancellation_during_dispatch(self, client, worker, reply):
+        async def dispatch(message):
+            job_uuid = message["job_uuid"]
+            assert await JobService.mark_running(job_uuid)
+            response = await client.post(f"/api/jobs/{job_uuid}/cancel")
+            assert response.status_code == 200
+            if reply is None:
+                raise TimeoutError("Worker reply lost")
+            return reply
+
+        worker.send.side_effect = dispatch
+        response = await client.post("/api/backtests", json={})
+        assert response.status_code == 200
+        job_uuid = response.json()["job_id"]
+        assert response.json() == {"job_id": job_uuid, "status": "cancelled"}
+        assert (await client.get(f"/api/jobs/{job_uuid}")).json()["status"] == "cancelled"
+
+    async def test_completion_wins_before_cancel_request(self, client, worker):
+        async def dispatch(message):
+            job_uuid = message["job_uuid"]
+            assert await JobService.mark_running(job_uuid)
+            assert await JobService.mark_complete(job_uuid, {"trades": []})
+            response = await client.post(f"/api/jobs/{job_uuid}/cancel")
+            assert response.status_code == 400
+            assert response.json()["detail"] == "Cannot cancel job in completed status"
+            assert await JobService.mark_failed(job_uuid, "Late failure") is None
+            return {"job_uuid": job_uuid}
+
+        worker.send.side_effect = dispatch
+        events = []
+        with subscribe(events.append):
+            response = await client.post("/api/backtests", json={})
+        assert response.status_code == 200
+        assert response.json()["status"] == "completed"
+        assert [event.event_type for event in events] == [
+            "job.created", "job.started", "job.completed",
+        ]
+
 
 class TestJobsEndpoint:
     async def test_list_jobs_paginates_in_newest_first_order(self, client):
@@ -178,7 +218,8 @@ class TestJobsEndpoint:
         completed = await JobService.create(JobType.BACKTEST, {})
         failed = await JobService.create(JobType.BACKTEST, {})
         cancelled = await JobService.create(JobType.BACKTEST, {})
-        await JobService.mark_running(running.uuid)
+        for job in (running, completed, failed):
+            assert await JobService.mark_running(job.uuid)
         await JobService.mark_complete(completed.uuid, {})
         await JobService.mark_failed(failed.uuid, "No candles")
         response = await client.post(f"/api/jobs/{cancelled.uuid}/cancel")

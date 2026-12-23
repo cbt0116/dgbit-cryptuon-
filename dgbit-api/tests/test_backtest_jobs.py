@@ -1,7 +1,8 @@
-"""Backtest request and worker tests without a database, sockets or exchange."""
+"""Offline backtest request and worker tests."""
 
 import asyncio
 import json
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -11,7 +12,11 @@ from fastapi.testclient import TestClient
 from pybit.unified_trading import HTTP
 
 from dgbit_api.api import routes
+from dgbit_api.db import connection
+from dgbit_api.db.models import JobType
+from dgbit_api.infra.job_events import subscribe
 from dgbit_api.main import app
+from dgbit_api.services.job_service import JobService
 from dgbit_api.workers import backtest_runner as worker
 from dgbit_core.data.data_fetcher import BybitDataFetcher
 from dgbit_core.trading import RSIStrategy, WaveletReversalStrategy
@@ -101,6 +106,10 @@ def test_invalid_backtest_rejected_before_dispatch(monkeypatch, field, value):
 def test_backtest_dispatch_preserves_worker_status(monkeypatch, failed):
     jobs = Mock(
         create=AsyncMock(return_value=SimpleNamespace(uuid="job1", status="pending")),
+        get_by_uuid=AsyncMock(return_value=SimpleNamespace(
+            uuid="job1", status="failed" if failed else "completed",
+            error="No candles" if failed else None,
+        )),
         mark_running=AsyncMock(),
     )
     reply = {"error": "No candles"} if failed else {"job_uuid": "job1", "metrics": {}, "trades": []}
@@ -148,3 +157,47 @@ async def test_worker_completes_backtest_without_keys(monkeypatch, fetcher):
     response = socket.send.await_args.args[0]
     assert response["job_uuid"] == "job1"
     jobs.mark_complete.assert_awaited_once_with("job1", response)
+
+
+@pytest.mark.parametrize("outcome", ["before_pickup", "late_success", "late_failure"])
+async def test_worker_preserves_cancellation(monkeypatch, fetcher, outcome):
+    monkeypatch.setattr(connection, "DATABASE_URL", "sqlite://:memory:")
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    resume = Event()
+
+    def calculate(payload, source):
+        loop.call_soon_threadsafe(started.set)
+        if not resume.wait(timeout=10):
+            raise AssertionError("Test did not release calculation")
+        if outcome == "late_failure":
+            raise RuntimeError("Late failure")
+        return {"metrics": {}, "trades": []}
+
+    run = Mock(side_effect=calculate)
+    monkeypatch.setattr(worker, "run_backtest_job", run)
+    events = []
+    async with connection.get_db():
+        job = await JobService.create(JobType.BACKTEST, {})
+        message = {"job_uuid": job.uuid, "payload": {}}
+        with subscribe(events.append):
+            if outcome == "before_pickup":
+                assert await JobService.mark_cancelled(job.uuid)
+                response = await worker._process_job(message, fetcher)
+                run.assert_not_called()
+            else:
+                running = asyncio.create_task(worker._process_job(message, fetcher))
+                try:
+                    await asyncio.wait_for(started.wait(), timeout=5)
+                    assert await JobService.mark_cancelled(job.uuid)
+                finally:
+                    resume.set()
+                    response = await asyncio.wait_for(running, timeout=5)
+                run.assert_called_once()
+
+        saved = await JobService.get_by_uuid(job.uuid)
+        assert saved.status == "cancelled"
+        assert saved.result is saved.error is saved.completed_at is None
+        assert response == {"job_uuid": job.uuid, "status": "cancelled"}
+        expected = [] if outcome == "before_pickup" else ["job.started"]
+        assert [event.event_type for event in events] == [*expected, "job.cancelled"]

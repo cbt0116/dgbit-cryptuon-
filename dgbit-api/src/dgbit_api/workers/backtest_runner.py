@@ -57,6 +57,34 @@ def run_backtest_job(payload: dict[str, Any], fetcher: BybitDataFetcher) -> dict
     }
 
 
+async def _process_job(message: dict[str, Any], fetcher: BybitDataFetcher) -> dict[str, Any]:
+    job_uuid = message.get("job_uuid")
+    if not job_uuid:
+        return {"error": "Missing job_uuid"}
+
+    if await JobService.mark_running(job_uuid):
+        try:
+            payload = {
+                "symbol": settings.default_symbol,
+                "interval": settings.default_interval,
+                **message.get("payload", {}),
+            }
+            result = await asyncio.to_thread(run_backtest_job, payload, fetcher)
+            response = {"job_uuid": job_uuid, **result}
+            if await JobService.mark_complete(job_uuid, response):
+                logger.info(f"Backtest {job_uuid} completed successfully")
+                return response
+        except Exception as exc:
+            logger.error("Error processing backtest {}: {}", job_uuid, exc)
+            if await JobService.mark_failed(job_uuid, str(exc)):
+                return {"error": str(exc)}
+
+    saved = await JobService.get_by_uuid(job_uuid)
+    if saved is None:
+        return {"error": "Job not found"}
+    return {"job_uuid": job_uuid, "status": saved.status}
+
+
 async def run_backtest_worker() -> None:
     """Run the backtest worker that processes jobs from the queue."""
     logger.info("Initializing backtest worker...")
@@ -75,36 +103,16 @@ async def run_backtest_worker() -> None:
 
     try:
         while True:
-            job_uuid = None
             try:
                 message = await worker.recv()
-
-                job_uuid = message.get("job_uuid")
-
-                if not job_uuid:
-                    await worker.send({"error": "Missing job_uuid"})
-                    continue
-
-                await JobService.mark_running(job_uuid)
-                payload = {
-                    "symbol": settings.default_symbol,
-                    "interval": settings.default_interval,
-                    **message.get("payload", {}),
-                }
-                result = await asyncio.to_thread(run_backtest_job, payload, fetcher)
-                response = {"job_uuid": job_uuid, **result}
-
-                # Mark job as complete
-                await JobService.mark_complete(job_uuid, response)
-
+                response = await _process_job(message, fetcher)
+            except Exception as exc:
+                logger.error("Error processing worker request: {}", exc)
+                response = {"error": str(exc)}
+            try:
                 await worker.send(response)
-                logger.info(f"Backtest {job_uuid} completed successfully")
-
-            except Exception as e:
-                logger.error("Error processing backtest {}: {}", job_uuid, e)
-                if job_uuid:
-                    await JobService.mark_failed(job_uuid, str(e))
-                await worker.send({"error": str(e)})
+            except Exception as exc:
+                logger.error("Could not send worker reply: {}", exc)
 
     except asyncio.CancelledError:
         logger.info("Worker shutdown requested")

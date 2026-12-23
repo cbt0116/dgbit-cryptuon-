@@ -35,7 +35,11 @@ All five events use the same payload fields.
 | `job.started` | `running` | The worker marked the job as running. |
 | `job.completed` | `completed` | The worker saved the result. |
 | `job.failed` | `failed` | The worker recorded a failure. |
-| `job.cancelled` | `cancelled` | The API saved a cancellation. This does not stop a worker already running. |
+| `job.cancelled` | `cancelled` | The API saved a terminal cancellation. |
+
+Cancellation before pickup skips the calculation. An active calculation
+can continue, but its late result or error cannot replace the cancelled
+state. Rejected transitions emit no status event.
 
 A dispatch problem can leave a job pending. Check the POST response for a
 `warning` and use the [REST API](rest-api.md) to inspect the job.

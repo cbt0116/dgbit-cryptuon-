@@ -87,9 +87,10 @@ custom strategy in both the API and worker processes.
 }
 ```
 
-The API waits for the worker's reply. A worker error returns `status` set to
-`failed` and an `error`. If dispatch fails, the API returns HTTP 200 with the
-job ID and a `warning`. Use `GET /api/jobs/{job_id}` to inspect the saved job.
+The API waits for the worker's reply and reports the saved job status.
+A saved failure includes an `error`. If dispatch fails and the job is still
+pending or running, the API returns HTTP 200 with the job ID and a `warning`.
+Use `GET /api/jobs/{job_id}` to inspect the saved job.
 Completed results include the request settings, `metrics` and `trades`. An
 infinite profit factor is represented as JSON `null`.
 
@@ -194,7 +195,10 @@ POST /api/jobs/{job_uuid}/cancel
 }
 ```
 
-Note: the route only marks the job row as cancelled in the database; it does not signal the worker.
+A saved cancellation is terminal. The worker skips a job that was cancelled
+before pickup. An active calculation can finish, but its result or error
+cannot change the cancelled job. If completion or failure is saved first,
+the cancellation is rejected with HTTP 400.
 
 ---
 

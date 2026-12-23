@@ -1,12 +1,29 @@
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from loguru import logger
 from tortoise.expressions import Q
 from tortoise.functions import Count
+from tortoise.transactions import in_transaction
 
 from dgbit_api.db.models import Job, JobStatus, JobType
 from dgbit_api.infra.job_events import notify
+
+
+async def _transition(
+    job_uuid: str, status: JobStatus, allowed: tuple[JobStatus, ...], **values: Any
+) -> Job | None:
+    """Save and notify only if the database accepted the transition."""
+    async with in_transaction() as db:
+        changed = await Job.filter(uuid=job_uuid, status__in=allowed).using_db(db).update(
+            status=status.value, updated_at=datetime.now(UTC), **values,
+        )
+        if not changed:
+            return None
+        job = await Job.get(uuid=job_uuid).using_db(db)
+    notify(job)
+    return job
 
 
 class JobService:
@@ -62,43 +79,33 @@ class JobService:
 
     @staticmethod
     async def mark_running(job_uuid: str) -> Job | None:
-        """Mark a job as running."""
-        job = await JobService.get_by_uuid(job_uuid)
-        if job:
-            job.mark_running()
-            await job.save()
-            notify(job)
-            logger.info(f"Job {job_uuid} marked as running")
-        return job
+        """Claim a pending job for execution."""
+        return await _transition(
+            job_uuid, JobStatus.RUNNING, (JobStatus.PENDING,), started_at=datetime.now(UTC)
+        )
 
     @staticmethod
     async def mark_complete(job_uuid: str, result: dict[str, Any]) -> Job | None:
         """Mark a job as completed with results."""
-        job = await JobService.get_by_uuid(job_uuid)
-        if job:
-            job.mark_complete(result)
-            await job.save()
-            notify(job)
-            logger.info(f"Job {job_uuid} marked as completed")
-        return job
+        return await _transition(
+            job_uuid, JobStatus.COMPLETED, (JobStatus.RUNNING,),
+            result=json.dumps(result), completed_at=datetime.now(UTC),
+        )
 
     @staticmethod
     async def mark_failed(job_uuid: str, reason: str) -> Job | None:
         """Mark a job as failed with error message."""
-        job = await JobService.get_by_uuid(job_uuid)
-        if job:
-            job.mark_failed(reason)
-            await job.save()
-            notify(job)
-            logger.error(f"Job {job_uuid} marked as failed: {reason}")
-        return job
+        return await _transition(
+            job_uuid, JobStatus.FAILED, (JobStatus.RUNNING,),
+            error=reason, completed_at=datetime.now(UTC),
+        )
 
     @staticmethod
-    async def mark_cancelled(job: Job) -> None:
+    async def mark_cancelled(job_uuid: str) -> Job | None:
         """Record cancellation without signalling the running worker."""
-        job.status = JobStatus.CANCELLED.value
-        await job.save()
-        notify(job)
+        return await _transition(
+            job_uuid, JobStatus.CANCELLED, (JobStatus.PENDING, JobStatus.RUNNING)
+        )
 
     @staticmethod
     async def pending_jobs() -> list[Job]:

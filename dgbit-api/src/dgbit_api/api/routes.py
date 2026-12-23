@@ -115,33 +115,27 @@ async def schedule_backtest(request: BacktestRequest) -> dict:
     payload = request.model_dump()
     job = await JobService.create(JobType.BACKTEST, payload)
 
-    # Dispatch to worker via NNG
+    dispatch_failed = False
     try:
         client = get_api_client()
-        message = {
-            "job_uuid": job.uuid,
-            "payload": payload,
-        }
-
         logger.info(f"Dispatching backtest job {job.uuid} to worker")
-        # The worker records the final status before replying to this request.
-        reply = await client.send(message)
-        if "error" in reply:
-            return {"job_id": job.uuid, "status": JobStatus.FAILED.value, "error": reply["error"]}
+        reply = await client.send({"job_uuid": job.uuid, "payload": payload})
+        dispatch_failed = "error" in reply
+    except Exception as exc:
+        logger.error(f"Failed to dispatch backtest job: {exc}")
+        dispatch_failed = True
 
-        return {
-            "job_id": job.uuid,
-            "status": JobStatus.COMPLETED.value,
-            "message": "Backtest job completed",
-        }
-    except Exception as e:
-        logger.error(f"Failed to dispatch backtest job: {e}")
-        # Job is created but worker dispatch failed
-        return {
-            "job_id": job.uuid,
-            "status": job.status,
-            "warning": "Job created but worker dispatch failed",
-        }
+    saved = await JobService.get_by_uuid(job.uuid)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    response: dict[str, str | None] = {"job_id": saved.uuid, "status": saved.status}
+    if saved.status == JobStatus.COMPLETED.value:
+        response["message"] = "Backtest job completed"
+    elif saved.status == JobStatus.FAILED.value:
+        response["error"] = saved.error
+    elif dispatch_failed and saved.status != JobStatus.CANCELLED.value:
+        response["warning"] = "Job created but worker dispatch failed"
+    return response
 
 
 @router.get("/jobs", tags=["jobs"], summary="List jobs")
@@ -174,16 +168,12 @@ async def get_job(job_uuid: str) -> dict:
 @router.post("/jobs/{job_uuid}/cancel", tags=["jobs"], summary="Cancel a job")
 async def cancel_job(job_uuid: str) -> dict:
     """Cancel a pending or running job."""
+    if cancelled := await JobService.mark_cancelled(job_uuid):
+        return {"job_id": job_uuid, "status": cancelled.status}
     job = await JobService.get_by_uuid(job_uuid)
-    if not job:
+    if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-
-    if job.status not in [JobStatus.PENDING.value, JobStatus.RUNNING.value]:
-        raise HTTPException(status_code=400, detail=f"Cannot cancel job in {job.status} status")
-
-    await JobService.mark_cancelled(job)
-
-    return {"job_id": job_uuid, "status": JobStatus.CANCELLED.value}
+    raise HTTPException(status_code=400, detail=f"Cannot cancel job in {job.status} status")
 
 
 # =============================================================================
