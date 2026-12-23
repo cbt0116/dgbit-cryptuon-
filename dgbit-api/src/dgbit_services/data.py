@@ -180,12 +180,16 @@ class DataAPIHelper:
 
         return {"error": response.get("error", "Failed to fetch data")}
 
-    async def get_available_symbols(self) -> list[str]:
+    async def get_available_symbols(self, exchange: str = "bybit") -> list[str]:
         """Get list of available trading symbols."""
-        response = await self.client.get_symbols()
+        response = await self.client.get_symbols(exchange)
         if response.get("success"):
             symbols = response.get("data", {}).get("symbols", [])
-            return [s.get("symbol") for s in symbols if s.get("status") == "Trading"]
+            return [
+                s.get("symbol")
+                for s in symbols
+                if (s.get("status") or "").lower() == "trading"
+            ]
         return []
 
     async def get_cache_info(self) -> dict:

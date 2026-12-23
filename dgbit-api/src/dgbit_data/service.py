@@ -191,7 +191,7 @@ class DataService:
                 "data": {
                     "exchange": request.exchange.value,
                     "count": len(symbols),
-                    "symbols": [s.model_dump() for s in symbols],
+                    "symbols": [s.to_dict() for s in symbols],
                 }
             }
         except Exception as e:
@@ -210,7 +210,7 @@ class DataService:
                 "data": {
                     "exchange": exchange.value,
                     "count": len(tickers),
-                    "tickers": [t.model_dump() for t in tickers],
+                    "tickers": [t.to_dict() for t in tickers],
                 }
             }
         except Exception as e:
