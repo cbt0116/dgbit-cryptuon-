@@ -15,6 +15,7 @@ Commands:
 
 import asyncio
 import sys
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -225,25 +226,28 @@ class DataService:
             total_records = 0
             batches = 0
             current_start = request.start_time
-            while current_start <= request.end_time:
-                batch_end = _backfill_end(current_start, request.end_time, request.interval)
-                kline_data = self._fetch_klines(request, current_start, batch_end, _BATCH_LIMIT)
+            destination = (
+                self.cache_manager.stage_replacement(
+                    request.symbol, request.exchange, request.interval
+                )
+                if request.replace_existing
+                else nullcontext(self.cache_manager)
+            )
+            with destination as cache:
+                while current_start <= request.end_time:
+                    batch_end = _backfill_end(current_start, request.end_time, request.interval)
+                    kline_data = self._fetch_klines(request, current_start, batch_end, _BATCH_LIMIT)
+                    saved = cache.save(kline_data)
+                    if request.replace_existing:
+                        total_records = saved.record_count
+                    else:
+                        total_records += kline_data.count
 
-                if request.replace_existing and batches == 0:
-                    self.cache_manager.delete(
-                        symbol=request.symbol,
-                        exchange=request.exchange,
-                        interval=request.interval,
-                    )
-
-                self.cache_manager.save(kline_data)
-                total_records += kline_data.count
-
-                batches += 1
-                logger.info(f"Backfill progress: {batches} batches through {batch_end}")
-                if batch_end == request.end_time:
-                    break
-                current_start = batch_end + timedelta(milliseconds=1)
+                    batches += 1
+                    logger.info(f"Backfill progress: {batches} batches through {batch_end}")
+                    if batch_end == request.end_time:
+                        break
+                    current_start = batch_end + timedelta(milliseconds=1)
 
             return {
                 "success": True,
