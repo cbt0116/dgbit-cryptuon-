@@ -138,7 +138,9 @@ GET /api/jobs?limit=20&offset=20
 ]
 ```
 
-There is also a `GET /api/jobs/stats` endpoint that returns the same `stats` block as `/api/health`.
+`GET /api/jobs/stats` returns the same `stats` block as `/api/health`.
+It includes `total` and the counts for `pending`, `running`, `completed`,
+`failed`, and `cancelled` jobs. Statuses with no matching jobs have a count of zero.
 
 #### Get Job
 

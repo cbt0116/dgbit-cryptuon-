@@ -52,6 +52,7 @@ class TestHealthEndpoint:
         assert response.status_code == 200
         assert response.json()["status"] == "ok"
         assert response.json()["stats"]["total"] == 0
+        assert response.json()["stats"]["cancelled"] == 0
 
     async def test_unhandled_error_hides_internal_details(self, client, monkeypatch):
         async def unavailable():
@@ -162,7 +163,38 @@ class TestJobsEndpoint:
         assert saved.started_at is not None and saved.completed_at is not None
         stats = await client.get("/api/jobs/stats")
         assert stats.status_code == 200
-        assert stats.json() == {"total": 1, "pending": 0, "running": 0, "completed": 0, "failed": 1}
+        assert stats.json() == {
+            "total": 1,
+            "pending": 0,
+            "running": 0,
+            "completed": 0,
+            "failed": 1,
+            "cancelled": 0,
+        }
+
+    async def test_stats_include_cancelled_jobs(self, client):
+        await JobService.create(JobType.BACKTEST, {})
+        running = await JobService.create(JobType.BACKTEST, {})
+        completed = await JobService.create(JobType.BACKTEST, {})
+        failed = await JobService.create(JobType.BACKTEST, {})
+        cancelled = await JobService.create(JobType.BACKTEST, {})
+        await JobService.mark_running(running.uuid)
+        await JobService.mark_complete(completed.uuid, {})
+        await JobService.mark_failed(failed.uuid, "No candles")
+        response = await client.post(f"/api/jobs/{cancelled.uuid}/cancel")
+        assert response.status_code == 200
+
+        stats = await client.get("/api/jobs/stats")
+        health = await client.get("/api/health")
+        assert stats.status_code == health.status_code == 200
+        assert stats.json() == health.json()["stats"] == {
+            "total": 5,
+            "pending": 1,
+            "running": 1,
+            "completed": 1,
+            "failed": 1,
+            "cancelled": 1,
+        }
 
     async def test_missing_job_returns_404(self, client):
         assert (await client.get("/api/jobs/missing")).status_code == 404
