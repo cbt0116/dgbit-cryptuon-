@@ -227,17 +227,22 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
             # V5 returns candles newest first; callers expect oldest first.
             raw_data = sorted(response["result"]["list"], key=lambda k: int(k[0]))
 
-            # Parse klines
+            # Inverse responses put quote turnover before base volume.
+            inverse = self.category == "inverse"
             klines = []
             for k in raw_data:
+                volume = float(k[5])
+                turnover = float(k[6]) if len(k) > 6 else 0.0
+                if inverse:
+                    volume, turnover = turnover, volume
                 klines.append(Kline(
                     timestamp=ms_to_utc(int(k[0])),
                     open=float(k[1]),
                     high=float(k[2]),
                     low=float(k[3]),
                     close=float(k[4]),
-                    volume=float(k[5]),
-                    turnover=float(k[6]) if len(k) > 6 else 0.0,
+                    volume=volume,
+                    turnover=turnover,
                 ))
 
             return KlineData(
@@ -287,6 +292,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
 
                 # Spot instruments expose basePrecision; linear/inverse expose qtyStep.
                 qty_step = lot_size.get("qtyStep") or lot_size.get("basePrecision")
+                min_value = lot_size.get("minOrderAmt") or lot_size.get("minNotionalValue") or 0
 
                 symbols.append(Symbol(
                     symbol=symbol,
@@ -295,7 +301,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                     precision=_decimals(price_filter.get("tickSize")),
                     quantity_precision=_decimals(qty_step),
                     min_quantity=float(lot_size.get("minOrderQty", "0")),
-                    min_value=float(lot_size.get("minOrderAmt", "0")),
+                    min_value=float(min_value),
                     status="trading" if s.get("status", "") == "Trading" else "suspended",
                     maker_fee=0.001,  # Bybit maker fee
                     taker_fee=0.001,  # Bybit taker fee
@@ -328,6 +334,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
 
             tickers = []
             for t in response.get("result", {}).get("list", []):
+                timestamp = t.get("time") or response.get("time")
                 tickers.append(Ticker(
                     symbol=t.get("symbol", ""),
                     price=float(t.get("lastPrice", 0)),
@@ -336,7 +343,7 @@ class BybitAdapter(DataAdapter, ExecutionAdapter):
                     change_24h=float(t.get("price24hPcnt", 0)) * 100,
                     high_24h=float(t.get("highPrice24h", 0)),
                     low_24h=float(t.get("lowPrice24h", 0)),
-                    timestamp=ms_to_utc(int(t["time"])) if t.get("time") else utc_now(),
+                    timestamp=ms_to_utc(int(timestamp)) if timestamp else utc_now(),
                 ))
 
             return tickers

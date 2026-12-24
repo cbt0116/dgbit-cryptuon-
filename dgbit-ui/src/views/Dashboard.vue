@@ -6,15 +6,16 @@
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <div class="card">
-        <div class="text-gray-400 text-sm">BTC/USDT</div>
-        <div class="text-2xl font-bold mt-1">${{ formatNumber(marketStore.btcPrice) }}</div>
-        <div class="text-sm text-green-400">+2.50%</div>
-      </div>
-      <div class="card">
-        <div class="text-gray-400 text-sm">ETH/USDT</div>
-        <div class="text-2xl font-bold mt-1">${{ formatNumber(marketStore.ethPrice) }}</div>
-        <div class="text-sm text-green-400">+1.80%</div>
+      <div v-for="pair in pricePairs" :key="pair.symbol" class="card">
+        <div class="text-gray-400 text-sm">{{ pair.label }}</div>
+        <p v-if="marketStore.marketPricesLoading" class="mt-1 text-gray-400" role="status">Loading price…</p>
+        <template v-else-if="marketStore.marketPrices[pair.symbol]">
+          <div class="text-2xl font-bold mt-1">{{ formatNumber(marketStore.marketPrices[pair.symbol].close) }} USDT</div>
+          <div class="text-sm text-gray-400">
+            1h candle opened {{ formatCandleTime(marketStore.marketPrices[pair.symbol].timestamp) }}
+          </div>
+        </template>
+        <p v-else class="mt-1 text-gray-400">Price unavailable</p>
       </div>
       <div class="card">
         <div class="text-gray-400 text-sm">Portfolio Value</div>
@@ -69,6 +70,24 @@ import { useTradingStore } from '@/stores/trading'
 
 const marketStore = useMarketStore()
 const tradingStore = useTradingStore()
+const pricePairs = [
+  { symbol: 'BTCUSDT', label: 'BTC/USDT' },
+  { symbol: 'ETHUSDT', label: 'ETH/USDT' }
+]
+const candleTime = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'UTC',
+  timeZoneName: 'short'
+})
+
+function formatCandleTime(timestamp) {
+  return candleTime.format(new Date(timestamp))
+}
 
 function formatNumber(num, d=2) {
   if (!num) return '0.00'
@@ -76,6 +95,7 @@ function formatNumber(num, d=2) {
 }
 
 onMounted(() => {
+  marketStore.fetchMarketPrices()
   marketStore.fetchSymbols()
   tradingStore.fetchPositions()
   tradingStore.fetchOpenOrders()

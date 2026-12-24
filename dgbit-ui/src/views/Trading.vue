@@ -3,13 +3,13 @@
     <div class="flex justify-between items-center mb-6">
       <div>
         <h1 class="text-2xl font-bold">Charts & Trading</h1>
-        <p class="text-gray-400">Real-time market data and trading</p>
+        <p class="text-gray-400">Historical candles and order entry</p>
       </div>
       <div class="flex gap-2">
-        <select v-model="selectedSymbol" class="input">
+        <select v-model="selectedSymbol" class="input" aria-label="Trading symbol">
           <option v-for="sym in popularSymbols" :key="sym" :value="sym">{{ sym }}</option>
         </select>
-        <select v-model="interval" class="input">
+        <select v-model="interval" class="input" aria-label="Candle interval">
           <option value="1m">1m</option>
           <option value="5m">5m</option>
           <option value="15m">15m</option>
@@ -23,14 +23,25 @@
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
       <div class="lg:col-span-3 card">
         <div class="card-header flex justify-between items-center">
-          <span>{{ selectedSymbol }} / USDT</span>
-          <span v-if="currentPrice" class="text-2xl font-bold text-dgbit-400">${{ formatNumber(currentPrice) }}</span>
+          <span>{{ selectedSymbol }} close (USDT)</span>
+          <span v-if="currentPrice !== null" class="text-2xl font-bold text-dgbit-400">${{ formatNumber(currentPrice) }}</span>
         </div>
-        <div class="h-96 bg-gray-900 rounded-lg flex items-center justify-center">
-          <div class="text-center">
-            <p class="text-gray-400">Chart Component</p>
-            <p class="text-sm text-gray-500 mt-2">{{ selectedSymbol }} - {{ interval }} timeframe</p>
+        <div class="relative h-96 rounded-lg bg-gray-900 p-4">
+          <div v-if="marketStore.klineLoading" class="grid h-full place-items-center text-gray-400" role="status">
+            Loading candles…
           </div>
+          <div v-else-if="marketStore.klineError" class="grid h-full place-items-center text-red-400" role="alert">
+            Could not load candles. {{ marketStore.klineError }}
+          </div>
+          <div v-else-if="!marketStore.klines.length" class="grid h-full place-items-center text-gray-400" role="status">
+            No candles available for {{ selectedSymbol }} at {{ interval }}.
+          </div>
+          <Line
+            v-else
+            :data="chartData"
+            :options="chartOptions"
+            :aria-label="`${selectedSymbol} ${interval} close-price chart in USDT, times in UTC`"
+          />
         </div>
       </div>
 
@@ -64,7 +75,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { Chart, CategoryScale, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js'
+import { Line } from 'vue-chartjs'
 import { useMarketStore } from '@/stores/market'
 import { useTradingStore } from '@/stores/trading'
 
@@ -72,9 +85,46 @@ const marketStore = useMarketStore()
 const tradingStore = useTradingStore()
 const selectedSymbol = ref('BTCUSDT')
 const interval = ref('1h')
-const currentPrice = ref(0)
+const currentPrice = computed(() => marketStore.klines.at(-1)?.close ?? null)
 const loading = ref(false)
 const popularSymbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT']
+
+Chart.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip)
+
+const candleTime = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'UTC'
+})
+const chartData = computed(() => ({
+  labels: marketStore.klines.map(candle => candleTime.format(new Date(candle.timestamp))),
+  datasets: [{
+    label: 'Close (USDT)',
+    data: marketStore.klines.map(candle => candle.close),
+    borderColor: '#38bdf8',
+    backgroundColor: '#38bdf8',
+    pointRadius: marketStore.klines.length === 1 ? 3 : 0
+  }]
+}))
+const chartOptions = {
+  maintainAspectRatio: false,
+  animation: false,
+  interaction: { mode: 'index', intersect: false },
+  scales: {
+    x: {
+      title: { display: true, text: 'Candle open (UTC)', color: '#9ca3af' },
+      ticks: { color: '#9ca3af', maxTicksLimit: 6 },
+      grid: { display: false }
+    },
+    y: {
+      ticks: { color: '#9ca3af' },
+      grid: { color: '#374151' }
+    }
+  }
+}
 
 const orderForm = ref({ side: 'buy', type: 'market', price: 0, quantity: 0.001, exchange: 'bybit' })
 const orderTotal = computed(() => (orderForm.value.type === 'market' ? currentPrice.value : orderForm.value.price) * orderForm.value.quantity)
@@ -92,11 +142,7 @@ async function submitOrder() {
   } finally { loading.value = false }
 }
 
-async function fetchData() {
-  await marketStore.fetchKlines(selectedSymbol.value, interval.value)
-  if (marketStore.klines.data?.length) currentPrice.value = marketStore.klines.data[marketStore.klines.data.length - 1].close
-}
-
-watch([selectedSymbol, interval], fetchData)
-onMounted(fetchData)
+watch([selectedSymbol, interval], ([symbol, timeframe]) => {
+  marketStore.fetchKlines(symbol, timeframe)
+}, { immediate: true })
 </script>

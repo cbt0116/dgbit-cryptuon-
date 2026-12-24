@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { getAccessToken } from '@/services/access-token'
+import { getAccessToken } from './access-token.js'
 
 const api = axios.create({
   baseURL: '/api',
@@ -36,8 +36,6 @@ export default api
 export const marketApi = {
   getKlines: (symbol, interval = '1h', limit = 100) =>
     api.get('/data/klines', { params: { symbol, interval, limit } }),
-  getTickers: (symbol = null) =>
-    api.get('/data/klines', { params: { symbol, interval: '1h', limit: 1 } }),
   getSymbols: () => api.get('/data/symbols')
 }
 

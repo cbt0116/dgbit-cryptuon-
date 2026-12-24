@@ -20,6 +20,7 @@
   <a href="https://dgbit.cryptuon.com/">Website</a> ·
   <a href="https://github.com/orgs/cryptuon/projects/1">Roadmap board</a> ·
   <a href="https://github.com/cryptuon/dgbit/discussions">Discussions</a> ·
+  <a href="https://github.com/cryptuon/dgbit/releases">Releases</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="https://github.com/cryptuon/talent">Talent hub</a>
 </p>

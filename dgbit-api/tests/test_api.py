@@ -217,6 +217,42 @@ def test_execution_accepts_valid_token_and_fails_closed_without_one(monkeypatch)
     service.get_balance.assert_called_once_with()
 
 
+class TestDataSymbolsEndpoint:
+    async def test_symbols_forward_exchange_and_filter_status(self, client, monkeypatch):
+        from unittest.mock import Mock
+
+        from dgbit_services.data import DataAPIHelper, DataServiceClient
+
+        helper = DataAPIHelper()
+        requested = []
+
+        async def get_symbols(exchange):
+            requested.append(exchange)
+            return {
+                "success": True,
+                "data": {"symbols": [
+                    {"symbol": "BTCUSDT", "status": "trading"},
+                    {"symbol": "ETHUSDT", "status": "Trading"},
+                    {"symbol": "SOLUSDT", "status": "suspended"},
+                    {"symbol": "XRPUSDT"},
+                ]},
+            }
+
+        mock_client = Mock(spec=DataServiceClient)
+        mock_client.get_symbols = get_symbols
+        helper._client = mock_client
+        monkeypatch.setattr(routes, "get_data_api_helper", lambda: helper)
+
+        response = await client.get("/api/data/symbols?exchange=binance")
+        assert response.status_code == 200
+        assert response.json() == {
+            "exchange": "binance",
+            "symbols": ["BTCUSDT", "ETHUSDT"],
+            "count": 2,
+        }
+        assert requested == ["binance"]
+
+
 @pytest.fixture
 def websocket_client(monkeypatch):
     """Exercise the real app, with an isolated database and no external worker."""

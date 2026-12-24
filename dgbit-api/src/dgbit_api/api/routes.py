@@ -201,7 +201,7 @@ class MarketDataRequest(BaseModel):
 async def list_symbols(exchange: str = Query("bybit", description="Exchange name")) -> dict:
     """Get list of available trading symbols."""
     helper = get_data_api_helper()
-    symbols = await helper.get_available_symbols()
+    symbols = await helper.get_available_symbols(exchange)
     return {"exchange": exchange, "symbols": symbols, "count": len(symbols)}
 
 
