@@ -351,7 +351,8 @@ print(f"Chart:   {files['chart']}")
 print(f"Metrics: {files['metrics']}")
 ```
 
-Two HTML files are written into `config.report_dir` (default `reports`), timestamped per run:
+`plot_results()` writes two HTML files to `config.report_dir` (default `reports`).
+The filenames share a timestamp and a unique suffix so you can pair the files from each call.
 
 - A candlestick chart with entry/exit markers and an account balance subplot.
 - A standalone Plotly table of `Win Rate`, `Avg Return`, `Total Return`, `Max Drawdown`, `Total Trades`, and `Profit Factor`.
