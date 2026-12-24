@@ -210,17 +210,21 @@ def test_backfill_window_respects_calendar_and_inclusive_end(monkeypatch: pytest
         service._backfill_end(start, end, "bogus")
 
 
-def test_backfill_resumes_at_next_month_without_erasing_first_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_backfill_resumes_at_next_month_without_erasing_first_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from unittest.mock import Mock
 
     from dgbit_data import service
+    from dgbit_data.cache import CacheManager
+    from dgbit_data.models import Exchange, Interval
 
     monkeypatch.setattr(service, "_BATCH_LIMIT", 2)
     data_service = service.DataService.__new__(service.DataService)
     adapter = Mock()
     adapter.get_klines.side_effect = _backfill_batch
     data_service.adapters = {"bybit": adapter}
-    data_service.cache_manager = Mock()
+    data_service.cache_manager = CacheManager(str(tmp_path))
     result = data_service.handle_backfill({
         "symbol": "BTCUSDT", "interval": "M", "replace_existing": True,
         "start_time": "2025-01-01T00:00:00Z", "end_time": "2025-04-01T00:00:00Z",
@@ -230,5 +234,8 @@ def test_backfill_resumes_at_next_month_without_erasing_first_batch(monkeypatch:
     assert result["data"]["batches"] == 2
     march = datetime(2025, 3, 1, tzinfo=UTC)
     assert adapter.get_klines.call_args_list[1].kwargs["start_time"] == int(march.timestamp() * 1000)
-    data_service.cache_manager.delete.assert_called_once()
-    assert data_service.cache_manager.save.call_count == 2
+    cached = data_service.cache_manager.get("BTCUSDT", Exchange.BYBIT, Interval.MN)
+    assert cached is not None
+    assert [candle.timestamp for candle in cached.data] == [
+        datetime(2025, 1, 1, tzinfo=UTC), march,
+    ]

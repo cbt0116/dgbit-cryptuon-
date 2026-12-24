@@ -728,6 +728,61 @@ def test_backfill_replace_existing_preserves_all_batches(klines_service, monkeyp
     assert [candle.timestamp for candle in cached.data] == expected
 
 
+@pytest.mark.parametrize("has_previous", [False, True])
+def test_replacement_backfill_keeps_cache_on_late_fetch_failure(
+    klines_service, monkeypatch, tmp_path, has_previous
+):
+    service, session = klines_service
+    monkeypatch.setattr("dgbit_data.service._BATCH_LIMIT", 1)
+    start_ms = 1735689600000
+    hour = 3600000
+
+    def batch(timestamp):
+        return {"result": {"list": [[str(timestamp), "10", "12", "9", "11", "2", "22"]]}}
+
+    def at(timestamp):
+        return datetime.fromtimestamp(timestamp / 1000, tz=UTC)
+
+    request = {"symbol": "BTCUSDT", "exchange": "bybit", "interval": "60"}
+    key = ("BTCUSDT", Exchange.BYBIT, Interval.H1)
+    if has_previous:
+        session.get_kline.return_value = batch(start_ms - hour)
+        old_time = at(start_ms - hour)
+        seeded = service.handle_backfill({
+            **request, "start_time": old_time, "end_time": old_time,
+        })
+        assert seeded["success"], seeded
+
+    before = {file.name: file.read_bytes() for file in tmp_path.iterdir()}
+    replacement = {
+        **request, "start_time": at(start_ms), "end_time": at(start_ms + hour),
+        "replace_existing": True,
+    }
+    session.get_kline.reset_mock()
+    session.get_kline.side_effect = [batch(start_ms), RuntimeError("Later batch unavailable")]
+    failed = service.handle_backfill(replacement)
+    assert not failed["success"]
+    assert session.get_kline.call_count == 2
+    assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == before
+    assert service.cache_manager.get_status().total_files == int(has_previous)
+    saved = service.cache_manager.get(*key)
+    if has_previous:
+        assert [candle.timestamp for candle in saved.data] == [old_time]
+    else:
+        assert saved is None
+
+    session.get_kline.side_effect = [batch(start_ms), batch(start_ms + hour)]
+    retry = service.handle_backfill(replacement)
+    assert retry["success"], retry
+    assert retry["data"]["total_records"] == retry["data"]["batches"] == 2
+    expected = [at(start_ms), at(start_ms + hour)]
+    saved = service.cache_manager.get(*key)
+    assert [candle.timestamp for candle in saved.data] == expected
+    info = service.cache_manager.get_info(*key)
+    assert (info.start_time, info.end_time, info.record_count) == (*expected, 2)
+    assert len(list(tmp_path.iterdir())) == 2
+
+
 class TestGetKlines:
     def test_data_client_reads_and_clears_cached_candles(self, klines_service, monkeypatch):
         from dgbit_data import client

@@ -5,8 +5,12 @@ Uses Parquet format for efficient columnar storage and fast queries.
 """
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from shutil import copy2
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 from loguru import logger
@@ -55,6 +59,36 @@ class CacheManager:
     def _get_metadata_path(self, cache_path: Path) -> Path:
         """Get metadata file path for a cache file."""
         return cache_path.with_suffix(".meta.json")
+
+    @contextmanager
+    def stage_replacement(
+        self, symbol: str, exchange: Exchange, interval: Interval
+    ) -> Iterator["CacheManager"]:
+        """Publish a replacement only after all writes to the staged cache succeed."""
+        with TemporaryDirectory(dir=self.cache_dir, prefix=".backfill-") as directory:
+            staged = CacheManager(directory)
+            yield staged
+
+            source = staged._get_cache_path(symbol, exchange, interval)
+            if not source.exists():
+                return
+            destination = self._get_cache_path(symbol, exchange, interval)
+            metadata = self._get_metadata_path(destination)
+            previous_metadata = staged.cache_dir / "previous.meta.json"
+            if metadata.exists():
+                copy2(metadata, previous_metadata)
+
+            # The service serializes cache writes. Move the metadata first so
+            # a failed final rename leaves the original Parquet file in place.
+            staged._get_metadata_path(source).replace(metadata)
+            try:
+                source.replace(destination)
+            except OSError:
+                if previous_metadata.exists():
+                    previous_metadata.replace(metadata)
+                else:
+                    metadata.unlink()
+                raise
 
     def save(self, kline_data: KlineData, *, request: GetKlinesRequest | None = None) -> CacheInfo:
         """
