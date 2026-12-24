@@ -43,13 +43,16 @@ class JobService:
         offset: int = 0,
     ) -> list[Job]:
         """List jobs with optional filters."""
+        if offset >= 2**63:
+            # There can be no matching row beyond the database's signed integer range.
+            return []
         query = Q()
         if status:
             query &= Q(status=status.value)
         if job_type:
             query &= Q(job_type=job_type.value)
 
-        return await Job.filter(query).limit(limit).offset(offset).order_by("-created_at")
+        return await Job.filter(query).limit(limit).offset(offset).order_by("-created_at", "-id")
 
     @staticmethod
     async def list_all(limit: int = 100) -> list[Job]:

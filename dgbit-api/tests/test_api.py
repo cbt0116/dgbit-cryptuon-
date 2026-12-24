@@ -1,5 +1,6 @@
 import asyncio
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -117,6 +118,40 @@ class TestBacktestEndpoint:
 
 
 class TestJobsEndpoint:
+    async def test_list_jobs_paginates_in_newest_first_order(self, client):
+        job_types = [JobType.BACKTEST, JobType.DATA_SYNC, JobType.BACKTEST, JobType.BACKTEST, JobType.BACKTEST]
+        jobs = []
+        for index, job_type in enumerate(job_types):
+            job = await JobService.create(job_type, {})
+            # The newest jobs share a timestamp across the page boundary.
+            job.created_at = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=min(index, 2))
+            await job.save(update_fields=["created_at"])
+            jobs.append(job)
+        await JobService.mark_running(jobs[3].uuid)
+
+        first_page = await client.get("/api/jobs?limit=2")
+        assert first_page.status_code == 200
+        assert [job["uuid"] for job in first_page.json()] == [jobs[4].uuid, jobs[3].uuid]
+
+        second_page = await client.get("/api/jobs?limit=2&offset=2")
+        assert second_page.status_code == 200
+        assert [job["uuid"] for job in second_page.json()] == [jobs[2].uuid, jobs[1].uuid]
+
+        filtered = await client.get("/api/jobs?limit=2&offset=2&status=pending&job_type=backtest")
+        assert filtered.status_code == 200
+        assert [job["uuid"] for job in filtered.json()] == [jobs[0].uuid]
+
+    async def test_list_jobs_validates_offset(self, client):
+        await JobService.create(JobType.BACKTEST, {})
+        invalid = await client.get("/api/jobs?offset=-1")
+        assert invalid.status_code == 422
+        assert invalid.json()["detail"][0]["loc"] == ["query", "offset"]
+
+        for offset in (1, 2**63):
+            beyond_end = await client.get("/api/jobs", params={"offset": offset})
+            assert beyond_end.status_code == 200
+            assert beyond_end.json() == []
+
     async def test_job_failure_persists_and_updates_stats(self, client):
         job = await JobService.create(JobType.BACKTEST, {"symbol": "BTCUSDT"})
         await JobService.mark_running(job.uuid)

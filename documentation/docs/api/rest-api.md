@@ -99,13 +99,14 @@ infinite profit factor is represented as JSON `null`.
 
 #### List Jobs
 
-Get all jobs with optional filtering.
+Get a page of jobs in newest-first order, with optional filters.
 
 ```http
 GET /api/jobs
 GET /api/jobs?status=completed
 GET /api/jobs?job_type=backtest
 GET /api/jobs?limit=20
+GET /api/jobs?limit=20&offset=20
 ```
 
 **Query Parameters:**
@@ -115,6 +116,7 @@ GET /api/jobs?limit=20
 | `status` | `JobStatus` | Filter by status (`pending`, `running`, `completed`, `failed`, `cancelled`) |
 | `job_type` | `JobType` | Filter by type (see `dgbit_api.db.models.JobType`) |
 | `limit` | int | Max rows (1-100, default 50) |
+| `offset` | int | Number of matching rows to skip (minimum 0, default 0) |
 
 **Response:** a JSON array of job objects (the endpoint does not wrap them in a `{jobs, total}` envelope):
 
@@ -398,4 +400,7 @@ There is no built-in rate limiting. Apply it at a reverse proxy (nginx, traefik)
 
 ## Pagination
 
-`GET /api/jobs` accepts a `limit` query parameter (1-100, default 50). There is no `offset` parameter in the current build.
+`GET /api/jobs` accepts `limit` (1-100, default 50) and `offset` (minimum 0,
+default 0). For example, `GET /api/jobs?limit=20&offset=20` fetches the second
+page of 20 jobs. The offset counts jobs that match the filters. An offset past
+the end returns an empty array.
