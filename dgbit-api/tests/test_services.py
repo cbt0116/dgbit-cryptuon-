@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from pybit.unified_trading import HTTP
 
-from dgbit_data.models import Exchange, Interval
+from dgbit_data.models import Exchange, Interval, ServiceRequest
 from dgbit_data.service import DataService
 from dgbit_services import (
     DataAPIHelper,
@@ -728,6 +728,61 @@ def test_backfill_replace_existing_preserves_all_batches(klines_service, monkeyp
     assert [candle.timestamp for candle in cached.data] == expected
 
 
+@pytest.mark.parametrize("has_previous", [False, True])
+def test_replacement_backfill_keeps_cache_on_late_fetch_failure(
+    klines_service, monkeypatch, tmp_path, has_previous
+):
+    service, session = klines_service
+    monkeypatch.setattr("dgbit_data.service._BATCH_LIMIT", 1)
+    start_ms = 1735689600000
+    hour = 3600000
+
+    def batch(timestamp):
+        return {"result": {"list": [[str(timestamp), "10", "12", "9", "11", "2", "22"]]}}
+
+    def at(timestamp):
+        return datetime.fromtimestamp(timestamp / 1000, tz=UTC)
+
+    request = {"symbol": "BTCUSDT", "exchange": "bybit", "interval": "60"}
+    key = ("BTCUSDT", Exchange.BYBIT, Interval.H1)
+    if has_previous:
+        session.get_kline.return_value = batch(start_ms - hour)
+        old_time = at(start_ms - hour)
+        seeded = service.handle_backfill({
+            **request, "start_time": old_time, "end_time": old_time,
+        })
+        assert seeded["success"], seeded
+
+    before = {file.name: file.read_bytes() for file in tmp_path.iterdir()}
+    replacement = {
+        **request, "start_time": at(start_ms), "end_time": at(start_ms + hour),
+        "replace_existing": True,
+    }
+    session.get_kline.reset_mock()
+    session.get_kline.side_effect = [batch(start_ms), RuntimeError("Later batch unavailable")]
+    failed = service.handle_backfill(replacement)
+    assert not failed["success"]
+    assert session.get_kline.call_count == 2
+    assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == before
+    assert service.cache_manager.get_status().total_files == int(has_previous)
+    saved = service.cache_manager.get(*key)
+    if has_previous:
+        assert [candle.timestamp for candle in saved.data] == [old_time]
+    else:
+        assert saved is None
+
+    session.get_kline.side_effect = [batch(start_ms), batch(start_ms + hour)]
+    retry = service.handle_backfill(replacement)
+    assert retry["success"], retry
+    assert retry["data"]["total_records"] == retry["data"]["batches"] == 2
+    expected = [at(start_ms), at(start_ms + hour)]
+    saved = service.cache_manager.get(*key)
+    assert [candle.timestamp for candle in saved.data] == expected
+    info = service.cache_manager.get_info(*key)
+    assert (info.start_time, info.end_time, info.record_count) == (*expected, 2)
+    assert len(list(tmp_path.iterdir())) == 2
+
+
 class TestGetKlines:
     def test_data_client_reads_and_clears_cached_candles(self, klines_service, monkeypatch):
         from dgbit_data import client
@@ -884,6 +939,69 @@ class TestGetKlines:
         session.get_kline.assert_called_once_with(
             category="spot", symbol="BTCUSDT", interval="60", limit=100,
         )
+
+
+@pytest.fixture
+def symbols_tickers_service(tmp_path):
+    from dgbit_data.adapters.base import Symbol, Ticker
+
+    service = DataService(cache_dir=str(tmp_path), testnet=True)
+    adapter = Mock()
+    adapter.get_symbols.return_value = [
+        Symbol(symbol="BTCUSDT", base="BTC", quote="USDT"),
+        Symbol(symbol="ETHUSDT", base="ETH", quote="USDT", status="suspended"),
+    ]
+    adapter.get_tickers.return_value = [
+        Ticker(symbol="BTCUSDT", price=100.0, timestamp=datetime(2025, 1, 1, tzinfo=UTC)),
+    ]
+    service.adapters[Exchange.BYBIT] = adapter
+    return service, adapter
+
+
+class TestSymbolsAndTickers:
+    """GET_SYMBOLS and GET_TICKERS must serialize adapter dataclasses over JSON."""
+
+    @staticmethod
+    def request(command, payload=None):
+        return ServiceRequest(command=command, payload=payload or {}).model_dump_json().encode()
+
+    def test_symbols_round_trip_through_service(self, symbols_tickers_service):
+        service, adapter = symbols_tickers_service
+        reply = json.loads(service.handle_message(
+            self.request("GET_SYMBOLS", {"exchange": "bybit"}),
+        ))
+        assert reply["success"] is True
+        assert reply["data"]["exchange"] == "bybit"
+        assert reply["data"]["count"] == 2
+        assert [s["symbol"] for s in reply["data"]["symbols"]] == ["BTCUSDT", "ETHUSDT"]
+        assert reply["data"]["symbols"][0]["status"] == "trading"
+        assert reply["data"]["symbols"][0]["precision"] == 8
+        adapter.get_symbols.assert_called_once_with()
+
+    def test_tickers_round_trip_through_service(self, symbols_tickers_service):
+        service, adapter = symbols_tickers_service
+        reply = json.loads(service.handle_message(
+            self.request("GET_TICKERS", {"exchange": "bybit"}),
+        ))
+        assert reply["success"] is True
+        assert reply["data"]["exchange"] == "bybit"
+        assert reply["data"]["count"] == 1
+        ticker = reply["data"]["tickers"][0]
+        assert ticker["symbol"] == "BTCUSDT"
+        assert ticker["price"] == 100.0
+        assert datetime.fromisoformat(ticker["timestamp"]) == datetime(2025, 1, 1, tzinfo=UTC)
+        adapter.get_tickers.assert_called_once_with()
+
+    def test_empty_symbols_and_tickers_succeed(self, symbols_tickers_service):
+        service, adapter = symbols_tickers_service
+        adapter.get_symbols.return_value = []
+        adapter.get_tickers.return_value = []
+        for command, field in [("GET_SYMBOLS", "symbols"), ("GET_TICKERS", "tickers")]:
+            reply = json.loads(service.handle_message(self.request(command)))
+            assert reply["success"] is True
+            assert reply["data"]["exchange"] == "bybit"
+            assert reply["data"]["count"] == 0
+            assert reply["data"][field] == []
 
 
 class TestDataAPIHelper:

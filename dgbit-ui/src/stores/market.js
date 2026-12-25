@@ -1,24 +1,18 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
-import { marketApi } from '@/services/api'
+import { ref } from 'vue'
+import { marketApi } from '../services/api.js'
 
 export const useMarketStore = defineStore('market', () => {
   const symbols = ref([])
-  const tickers = ref([])
+  const marketPrices = ref({})
+  const marketPricesLoading = ref(false)
   const selectedSymbol = ref('BTCUSDT')
   const klines = ref([])
   const loading = ref(false)
   const error = ref(null)
-
-  const btcPrice = computed(() => {
-    const btc = tickers.value.find(t => t.symbol === 'BTCUSDT')
-    return btc?.price || 0
-  })
-
-  const ethPrice = computed(() => {
-    const eth = tickers.value.find(t => t.symbol === 'ETHUSDT')
-    return eth?.price || 0
-  })
+  const klineLoading = ref(false)
+  const klineError = ref(null)
+  let latestKlineRequest = 0
 
   async function fetchSymbols() {
     try {
@@ -29,27 +23,44 @@ export const useMarketStore = defineStore('market', () => {
     }
   }
 
-  async function fetchTickers(symbol = null) {
-    loading.value = true
-    try {
-      const response = await marketApi.getTickers(symbol)
-      tickers.value = response.data
-    } catch (e) {
-      error.value = e.message
-    } finally {
-      loading.value = false
-    }
+  async function fetchMarketPrices() {
+    if (marketPricesLoading.value) return
+    marketPricesLoading.value = true
+    const pairs = ['BTCUSDT', 'ETHUSDT']
+    const responses = await Promise.allSettled(
+      pairs.map(symbol => marketApi.getKlines(symbol, '1h', 1))
+    )
+    marketPrices.value = Object.fromEntries(pairs.map((symbol, index) => {
+      const reply = responses[index]
+      const data = reply.status === 'fulfilled' ? reply.value.data : null
+      const candle = data?.success ? data.data?.records?.[0] : null
+      return [symbol, Number.isFinite(candle?.close) ? candle : null]
+    }))
+    marketPricesLoading.value = false
   }
 
   async function fetchKlines(symbol, interval = '1h', limit = 100) {
-    loading.value = true
+    const request = ++latestKlineRequest
+    klineLoading.value = true
+    klineError.value = null
+    klines.value = []
     try {
-      const response = await marketApi.getKlines(symbol, interval, limit)
-      klines.value = response.data
+      const { data: response } = await marketApi.getKlines(symbol, interval, limit)
+      if (request !== latestKlineRequest) return
+      if (!response.success) {
+        throw new Error(response.error || 'Unable to load candles')
+      }
+      klines.value = [...response.data.records].sort(
+        (first, second) => Date.parse(first.timestamp) - Date.parse(second.timestamp)
+      )
     } catch (e) {
-      error.value = e.message
+      if (request === latestKlineRequest) {
+        klineError.value = e.message
+      }
     } finally {
-      loading.value = false
+      if (request === latestKlineRequest) {
+        klineLoading.value = false
+      }
     }
   }
 
@@ -57,5 +68,9 @@ export const useMarketStore = defineStore('market', () => {
     selectedSymbol.value = symbol
   }
 
-  return { symbols, tickers, selectedSymbol, klines, loading, error, btcPrice, ethPrice, fetchSymbols, fetchTickers, fetchKlines, setSelectedSymbol }
+  return {
+    symbols, marketPrices, marketPricesLoading, selectedSymbol, klines, loading, error,
+    klineLoading, klineError,
+    fetchSymbols, fetchMarketPrices, fetchKlines, setSelectedSymbol
+  }
 })

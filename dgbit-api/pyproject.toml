@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "dgbit-api"
-version = "0.1.0"
+version = "0.1.1"
 description = "FastAPI service and background workers for the dgbit platform"
 authors = ["Cryptuon Research <contact@cryptuon.com>"]
 packages = [

@@ -1,5 +1,6 @@
 import asyncio
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -51,6 +52,7 @@ class TestHealthEndpoint:
         assert response.status_code == 200
         assert response.json()["status"] == "ok"
         assert response.json()["stats"]["total"] == 0
+        assert response.json()["stats"]["cancelled"] == 0
 
     async def test_unhandled_error_hides_internal_details(self, client, monkeypatch):
         async def unavailable():
@@ -117,6 +119,40 @@ class TestBacktestEndpoint:
 
 
 class TestJobsEndpoint:
+    async def test_list_jobs_paginates_in_newest_first_order(self, client):
+        job_types = [JobType.BACKTEST, JobType.DATA_SYNC, JobType.BACKTEST, JobType.BACKTEST, JobType.BACKTEST]
+        jobs = []
+        for index, job_type in enumerate(job_types):
+            job = await JobService.create(job_type, {})
+            # The newest jobs share a timestamp across the page boundary.
+            job.created_at = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=min(index, 2))
+            await job.save(update_fields=["created_at"])
+            jobs.append(job)
+        await JobService.mark_running(jobs[3].uuid)
+
+        first_page = await client.get("/api/jobs?limit=2")
+        assert first_page.status_code == 200
+        assert [job["uuid"] for job in first_page.json()] == [jobs[4].uuid, jobs[3].uuid]
+
+        second_page = await client.get("/api/jobs?limit=2&offset=2")
+        assert second_page.status_code == 200
+        assert [job["uuid"] for job in second_page.json()] == [jobs[2].uuid, jobs[1].uuid]
+
+        filtered = await client.get("/api/jobs?limit=2&offset=2&status=pending&job_type=backtest")
+        assert filtered.status_code == 200
+        assert [job["uuid"] for job in filtered.json()] == [jobs[0].uuid]
+
+    async def test_list_jobs_validates_offset(self, client):
+        await JobService.create(JobType.BACKTEST, {})
+        invalid = await client.get("/api/jobs?offset=-1")
+        assert invalid.status_code == 422
+        assert invalid.json()["detail"][0]["loc"] == ["query", "offset"]
+
+        for offset in (1, 2**63):
+            beyond_end = await client.get("/api/jobs", params={"offset": offset})
+            assert beyond_end.status_code == 200
+            assert beyond_end.json() == []
+
     async def test_job_failure_persists_and_updates_stats(self, client):
         job = await JobService.create(JobType.BACKTEST, {"symbol": "BTCUSDT"})
         await JobService.mark_running(job.uuid)
@@ -127,7 +163,38 @@ class TestJobsEndpoint:
         assert saved.started_at is not None and saved.completed_at is not None
         stats = await client.get("/api/jobs/stats")
         assert stats.status_code == 200
-        assert stats.json() == {"total": 1, "pending": 0, "running": 0, "completed": 0, "failed": 1}
+        assert stats.json() == {
+            "total": 1,
+            "pending": 0,
+            "running": 0,
+            "completed": 0,
+            "failed": 1,
+            "cancelled": 0,
+        }
+
+    async def test_stats_include_cancelled_jobs(self, client):
+        await JobService.create(JobType.BACKTEST, {})
+        running = await JobService.create(JobType.BACKTEST, {})
+        completed = await JobService.create(JobType.BACKTEST, {})
+        failed = await JobService.create(JobType.BACKTEST, {})
+        cancelled = await JobService.create(JobType.BACKTEST, {})
+        await JobService.mark_running(running.uuid)
+        await JobService.mark_complete(completed.uuid, {})
+        await JobService.mark_failed(failed.uuid, "No candles")
+        response = await client.post(f"/api/jobs/{cancelled.uuid}/cancel")
+        assert response.status_code == 200
+
+        stats = await client.get("/api/jobs/stats")
+        health = await client.get("/api/health")
+        assert stats.status_code == health.status_code == 200
+        assert stats.json() == health.json()["stats"] == {
+            "total": 5,
+            "pending": 1,
+            "running": 1,
+            "completed": 1,
+            "failed": 1,
+            "cancelled": 1,
+        }
 
     async def test_missing_job_returns_404(self, client):
         assert (await client.get("/api/jobs/missing")).status_code == 404
@@ -154,6 +221,42 @@ class TestStrategyEndpointsOnMainApp:
         assert response.status_code == 200
         assert response.json() == {"success": True, "data": [{"name": "rsi"}]}
         strategy_client.list_strategies.assert_called_once_with()
+
+
+class TestDataSymbolsEndpoint:
+    async def test_symbols_forward_exchange_and_filter_status(self, client, monkeypatch):
+        from unittest.mock import Mock
+
+        from dgbit_services.data import DataAPIHelper, DataServiceClient
+
+        helper = DataAPIHelper()
+        requested = []
+
+        async def get_symbols(exchange):
+            requested.append(exchange)
+            return {
+                "success": True,
+                "data": {"symbols": [
+                    {"symbol": "BTCUSDT", "status": "trading"},
+                    {"symbol": "ETHUSDT", "status": "Trading"},
+                    {"symbol": "SOLUSDT", "status": "suspended"},
+                    {"symbol": "XRPUSDT"},
+                ]},
+            }
+
+        mock_client = Mock(spec=DataServiceClient)
+        mock_client.get_symbols = get_symbols
+        helper._client = mock_client
+        monkeypatch.setattr(routes, "get_data_api_helper", lambda: helper)
+
+        response = await client.get("/api/data/symbols?exchange=binance")
+        assert response.status_code == 200
+        assert response.json() == {
+            "exchange": "binance",
+            "symbols": ["BTCUSDT", "ETHUSDT"],
+            "count": 2,
+        }
+        assert requested == ["binance"]
 
 
 @pytest.fixture

@@ -243,6 +243,11 @@ How data moves through the dgbit system.
 
 Cache behaviour is configured in `dgbit_data.cache` and surfaced through the `use_cache` flag on `/api/data/klines`. TTLs and eviction policy are not currently exposed via configuration; consult the cache module for the active defaults.
 
+A replacement backfill (`replace_existing=True`) stages its candles and
+metadata until every batch succeeds. If a fetch or staged write fails, the
+previous history stays in the cache. Incremental backfills save each
+successful batch as it arrives.
+
 ### Backfill Bybit trade archives
 
 The public linear futures archive stores one gzip CSV per symbol per UTC day.

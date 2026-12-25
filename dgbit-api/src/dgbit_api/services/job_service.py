@@ -3,6 +3,7 @@ from typing import Any
 
 from loguru import logger
 from tortoise.expressions import Q
+from tortoise.functions import Count
 
 from dgbit_api.db.models import Job, JobStatus, JobType
 from dgbit_api.infra.job_events import notify
@@ -43,13 +44,16 @@ class JobService:
         offset: int = 0,
     ) -> list[Job]:
         """List jobs with optional filters."""
+        if offset >= 2**63:
+            # There can be no matching row beyond the database's signed integer range.
+            return []
         query = Q()
         if status:
             query &= Q(status=status.value)
         if job_type:
             query &= Q(job_type=job_type.value)
 
-        return await Job.filter(query).limit(limit).offset(offset).order_by("-created_at")
+        return await Job.filter(query).limit(limit).offset(offset).order_by("-created_at", "-id")
 
     @staticmethod
     async def list_all(limit: int = 100) -> list[Job]:
@@ -107,18 +111,10 @@ class JobService:
         return await Job.filter(status=JobStatus.RUNNING.value)
 
     @staticmethod
-    async def get_stats() -> dict[str, Any]:
+    async def get_stats() -> dict[str, int]:
         """Get job statistics."""
-        total = await Job.all().count()
-        pending = await Job.filter(status=JobStatus.PENDING.value).count()
-        running = await Job.filter(status=JobStatus.RUNNING.value).count()
-        completed = await Job.filter(status=JobStatus.COMPLETED.value).count()
-        failed = await Job.filter(status=JobStatus.FAILED.value).count()
-
-        return {
-            "total": total,
-            "pending": pending,
-            "running": running,
-            "completed": completed,
-            "failed": failed,
-        }
+        counts = dict(
+            await Job.annotate(count=Count("id")).group_by("status").values_list("status", "count")
+        )
+        stats = {status.value: counts.get(status.value, 0) for status in JobStatus}
+        return {"total": sum(counts.values()), **stats}

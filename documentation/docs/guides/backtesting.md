@@ -351,7 +351,8 @@ print(f"Chart:   {files['chart']}")
 print(f"Metrics: {files['metrics']}")
 ```
 
-Two HTML files are written into `config.report_dir` (default `reports`), timestamped per run:
+`plot_results()` writes two HTML files to `config.report_dir` (default `reports`).
+The filenames share a timestamp and a unique suffix so you can pair the files from each call.
 
 - A candlestick chart with entry/exit markers and an account balance subplot.
 - A standalone Plotly table of `Win Rate`, `Avg Return`, `Total Return`, `Max Drawdown`, `Total Trades`, and `Profit Factor`.
@@ -425,6 +426,29 @@ Keep records of:
 - Data ranges used
 - Performance metrics
 - Observations and insights
+
+## Replay entry proposals in shadowdesk
+
+`dgbit backtest export-shadowdesk` reads local Bybit candles and writes JSONL
+that [shadowdesk](https://github.com/esploro-group/shadowdesk)'s recorded agent
+can replay. Provide the quantity in base units and choose a warmup long enough
+for your strategy's indicators.
+
+```sh
+dgbit backtest export-shadowdesk --pair BTC/USDT --interval 1h --strategy ma_crossover --warmup 20 --quantity 0.01 --output proposals.jsonl
+```
+
+The exporter evaluates the strategy using closed candles and timestamps each
+entry proposal at the next candle's open. It records strategy parameters and
+signal strength. Shadowdesk independently applies its mandate and logs accept
+or reject reasons. The export contains entry proposals and does not model
+positions, enforce risk limits, or include backtester exits.
+
+With shadowdesk installed separately, run
+`python examples/05_shadowdesk_proposals.py` for an offline simulation on
+synthetic candles. It writes the proposals, runs the real gate against a sample
+mandate and prints accepted and rejected decisions. The example uses no
+exchange credentials or connections.
 
 ## Next Steps
 
